@@ -20,6 +20,7 @@ const baseConfig = require("./app.json").expo;
 
 module.exports = () => ({
   ...baseConfig,
+  plugins: [...(baseConfig.plugins || []), "expo-localization"],
   android: {
     ...baseConfig.android,
     config: {

@@ -2,6 +2,7 @@ import { I18nManager } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import i18next from "i18next";
 import * as Expo from "expo";
+import * as Localization from "expo-localization";
 
 import apiClient from "./apiClient";
 
@@ -19,6 +20,24 @@ export const LANGUAGE_OPTIONS = [
 
 /** Anything that is not Arabic is treated as English, matching the server. */
 export const normalizeLanguage = (code) => (code === "ar" ? "ar" : "en");
+
+/**
+ * The device's own language, reduced to the two supported languages.
+ *
+ * This is the mobile equivalent of the browser's Accept-Language header: it is
+ * only consulted on the very first launch (no stored choice, not logged in).
+ * Returns "ar" for an Arabic device, "en" for anything else, and "en" when the
+ * platform cannot report a locale.
+ */
+export function deviceLanguage() {
+  try {
+    const locales = Localization.getLocales();
+    const code = locales && locales[0] && locales[0].languageCode;
+    return normalizeLanguage(code);
+  } catch (error) {
+    return "en";
+  }
+}
 
 export const languageName = (code) =>
   LANGUAGE_OPTIONS.find((option) => option.code === normalizeLanguage(code))

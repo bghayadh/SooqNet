@@ -24,6 +24,7 @@ function normalize(data) {
   return {
     flatRateDelivery: Number(data && data.flatRateDelivery) || 0,
     currency: String((data && data.currency) || "").trim(),
+    systemLanguage: (data && data.systemLanguage) === "ar" ? "ar" : "en",
     clickAndCollectEnabled: Boolean(data && data.clickAndCollectEnabled),
     collectionStores: Array.isArray(data && data.collectionStores) ? data.collectionStores : [],
     creditCardEnabled: Boolean(data && data.creditCardEnabled),

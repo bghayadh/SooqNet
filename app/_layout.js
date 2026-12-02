@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 // Imported for its side effect: it registers the translation resources
 // before any screen calls i18next.changeLanguage.
 import "./Services/i18next";
-import { applyAppLanguage } from "./Services/appLanguage";
+import { applyAppLanguage, deviceLanguage } from "./Services/appLanguage";
 import { fetchAppApiKeys } from "./Services/appApiKeys";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
@@ -39,6 +39,11 @@ export default function Layout() {
           // reload at start-up would only risk a reload loop on devices where
           // that native setting did not stick.
           await applyAppLanguage(restoreLanguage, { reload: false });
+        } else {
+          // First launch for a guest (no stored choice, not logged in): fall
+          // back to the device language (Arabic device -> Arabic, else English).
+          // The choice is then persisted by applyAppLanguage for next time.
+          await applyAppLanguage(deviceLanguage(), { reload: false });
         }
       } catch (error) {
         console.warn("Unable to restore app preferences:", error);
