@@ -174,7 +174,9 @@ const PaymentMethods = () => {
     <>
       <ScrollView
         style={styles.container}
-        contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}
+        // 72 + insets matches every other screen so the last card always clears
+        // the fixed navbar (the bar is ~54px tall).
+        contentContainerStyle={{ paddingBottom: 72 + insets.bottom }}
       >
         <View style={[styles.headerRow, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
           <Text style={styles.header}>{t("paymentMethods")}</Text>

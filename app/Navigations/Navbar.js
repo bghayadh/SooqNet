@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';  
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -13,9 +13,52 @@ const Navbar = ({ activetab }) => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loggedClientFullName, setLoggedClientFullName] = useState("");
   const [loginIdentifier, setLoginIdentifier] = useState("");
+  // Number of pieces in the basket (sum of every line's quantity), not the
+  // number of lines. The cart lives in AsyncStorage ("cartData"), written by
+  // AddToCartView.js and Basket.js, so it is read here instead of being pushed
+  // through props from fifteen different screens.
+  const [basketCount, setBasketCount] = useState(0);
   const { t, i18n } = useTranslation();
   const lang =i18next.language;
   const isRTL = lang === 'ar';
+
+  const readBasketCount = useCallback(async () => {
+    try {
+      const storedCartData = await AsyncStorage.getItem("cartData");
+      const cartArray = storedCartData ? JSON.parse(storedCartData) : [];
+      if (!Array.isArray(cartArray)) {
+        setBasketCount(0);
+        return;
+      }
+      const total = cartArray.reduce((sum, line) => {
+        // The cart line stores the quantity as `quentity` (spelling kept from
+        // AddToCartView.js); `quantity` is accepted as a fallback so a line
+        // written by an older build is still counted.
+        const quantity = Number(line?.quentity ?? line?.quantity ?? 0);
+        return sum + (Number.isFinite(quantity) && quantity > 0 ? quantity : 0);
+      }, 0);
+      setBasketCount(total);
+    } catch (error) {
+      // A malformed cart must never break the navigation bar.
+      console.error("Error reading the basket count:", error);
+      setBasketCount(0);
+    }
+  }, []);
+
+  /*
+   * Refreshed on every focus (coming back from an item page, the basket or
+   * checkout) and then once a second while the screen stays focused, because
+   * adding to the basket happens on the same screen the navbar is already
+   * displayed on and no navigation event follows.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      readBasketCount();
+      const timer = setInterval(readBasketCount, 1000);
+      return () => clearInterval(timer);
+    }, [readBasketCount])
+  );
+
   
   useEffect(() => {
     const checkLoginStatus = async () => {
@@ -46,7 +89,7 @@ const Navbar = ({ activetab }) => {
       >
         <Ionicons 
           name="home"  // Use home icon
-          size={16}  // Adjust size
+          size={24}  // Adjust size
           color={activetab === 'home' ? 'black' : '#aaa'}  
         />
         <Text style={[styles.navItem, activetab === 'home' && styles.activeText]}>
@@ -59,11 +102,26 @@ const Navbar = ({ activetab }) => {
         style={[styles.navItemContainer]}  
         onPress={() => router.push('/screens/Basket')}
       >
-        <Ionicons 
-          name="cart"  // Use shopping cart icon
-          size={16}  // Adjust size
-          color={activetab === 'basket' ? 'black' : '#aaa'}  
-        />
+        <View style={styles.basketIconWrap}>
+          <Ionicons 
+            name="cart"  // Use shopping cart icon
+            size={24}  // Adjust size
+            color={activetab === 'basket' ? 'black' : '#aaa'}  
+          />
+          {/* Red counter: total pieces in the basket. Hidden when empty. */}
+          {basketCount > 0 && (
+            <View
+              style={[
+                styles.basketBadge,
+                isRTL ? styles.basketBadgeRtl : styles.basketBadgeLtr,
+              ]}
+            >
+              <Text style={styles.basketBadgeText}>
+                {basketCount > 99 ? "99+" : basketCount}
+              </Text>
+            </View>
+          )}
+        </View>
         <Text style={[styles.navItem, activetab === 'basket' && styles.activeText]}> 
         {t('basket')}
         </Text>
@@ -84,7 +142,7 @@ const Navbar = ({ activetab }) => {
         >
           <Ionicons 
             name="person" 
-            size={16}
+            size={24}
             color={activetab === 'myaccount' ? 'black' : '#aaa'}
           />
           <Text style={[styles.navItem, activetab === 'myaccount' && styles.activeText]}>
@@ -98,7 +156,7 @@ const Navbar = ({ activetab }) => {
         >
           <Ionicons 
             name="person"
-            size={16}
+            size={24}
             color={activetab === 'login' ? 'black' : '#aaa'}
           />
           <Text style={[styles.navItem, activetab === 'login' && styles.activeText]}>
@@ -117,7 +175,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     backgroundColor: 'white',
-    paddingVertical: 3,  
+    /*
+     * The vertical padding is what keeps the icons off the top border. It used
+     * to be paddingVertical: 3, which left the icon ~5px under the line and the
+     * counter (which hangs above the icon) pressed against it. Top gets more
+     * than bottom on purpose: the badge needs that room.
+     */
+    paddingTop: 10,
+    paddingBottom: 4,
     paddingHorizontal: 20,  
     position: 'absolute',
     bottom: 0,
@@ -138,10 +203,65 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: 'bold',
     textTransform: 'uppercase',
+    lineHeight: 14,
   },
  
   activeText: {
     color: 'black',  
+  },
+
+  /*
+   * Basket counter. Standard e-commerce placement: the counter sits on the
+   * icon's top-right corner (top-left in Arabic, because the whole bar flips).
+   * It is deliberately NOT centred on the icon and NOT on the left: centring
+   * hides the cart glyph, and the left side is the "start" of the tab, which
+   * collides with the previous tab and reads backwards in LTR.
+   *
+   * Size follows the platform standard for a numeric counter: 20px tall with
+   * 12px bold digits. 18 was still small in the hand, and the icon is 24 so the
+   * counter stays clearly smaller than the thing it belongs to.
+   *
+   * `top: -7` (not -9) because the bar now carries 10px of top padding: the
+   * badge clears the top border by ~3px instead of sitting on it.
+   *
+   * The white ring is what gives the gap: a badge can never float completely
+   * outside the icon in a tab bar this narrow, so the 2px ring separates the
+   * red circle from the cart outline and the cart stays readable.
+   */
+  basketIconWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  basketBadge: {
+    position: 'absolute',
+    top: -7,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 4,
+    borderRadius: 10,
+    backgroundColor: '#d32f2f',
+    borderWidth: 2,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  basketBadgeLtr: {
+    right: -10,
+  },
+  basketBadgeRtl: {
+    left: -10,
+  },
+  basketBadgeText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
+    lineHeight: 14,
+    // Android adds font padding, which pushes a 12px glyph off centre in a 20px
+    // circle; these two lines centre it on both platforms.
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    textAlign: 'center',
   },
 });
 
