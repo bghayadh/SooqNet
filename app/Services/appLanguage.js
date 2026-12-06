@@ -44,22 +44,36 @@ export const languageName = (code) =>
     ?.name || code;
 
 /**
- * Makes the language current on this device: translations, native layout
- * direction and the value restored at the next start.
+ * Makes the language current on this device: translations and the value
+ * restored at the next start.
  *
- * A change of direction needs a fresh root view, so the app reloads itself.
+ * Direction is deliberately NOT delegated to React Native. Every row in the app
+ * is mirrored in JS from `i18next.language` (`isRTL ? "row-reverse" : "row"`,
+ * BrandHeader included), so the native layout direction must stay LTR - if
+ * `I18nManager` mirrored the rows too, every one of those rows would be
+ * mirrored twice (the brand lockup visibly jumped to the wrong side after a
+ * language switch + keyboard-driven re-measure). `forceRTL(false)` is written
+ * on every call so a device that still carries an old `forceRTL(true)` from a
+ * previous build is put back on the single (JS) authority.
+ *
+ * A runtime language change still reloads the app: several screens read
+ * `i18next.language` directly rather than through `useTranslation`, so a fresh
+ * root view is the only way to guarantee they all repaint in the new language.
  * Everything that must survive the reload (AsyncStorage, the server call) has
  * to be written before awaiting this helper.
  */
 export async function applyAppLanguage(lang, { reload = true } = {}) {
   const language = normalizeLanguage(lang);
+  const previousLanguage = i18next.language;
   await i18next.changeLanguage(language);
-  const shouldUseRTL = language === "ar";
-  I18nManager.allowRTL(shouldUseRTL);
-  I18nManager.forceRTL(shouldUseRTL);
+
+  // Native direction stays LTR: the JS mirroring above is the only authority.
+  I18nManager.allowRTL(false);
+  I18nManager.forceRTL(false);
+
   await AsyncStorage.setItem("appLanguage", language);
-  if (reload && I18nManager.isRTL !== shouldUseRTL) {
-    await Expo.reloadAppAsync("Applying the selected interface direction");
+  if (reload && previousLanguage !== language) {
+    await Expo.reloadAppAsync("Applying the selected interface language");
   }
 }
 

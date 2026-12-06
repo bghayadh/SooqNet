@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import apiClient from '../../Services/apiClient';
 import Navbar from '../../Navigations/Navbar';
+import BrandHeader from '../../Components/BrandHeader';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,6 +68,7 @@ const handleContinueAction = async () => {
       keyboardShouldPersistTaps="handled"
       bottomOffset={60}
     >
+      <BrandHeader variant="auth" />
       <Text style={styles.title}>{t('createAccount')}</Text>      
       <View style={styles.privacyContainer}>
         <Ionicons name="lock-closed-outline" size={18} color="green" />
@@ -115,10 +117,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    fontSize: 20,
+    fontWeight: 'normal',
+    color: '#666',
     textAlign: 'center',
-    marginBottom:5,
+    marginBottom: 24,
   },
 privacyContainer: {
     flexDirection: 'row',

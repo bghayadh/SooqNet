@@ -29,6 +29,7 @@ const Item = React.memo(({ item, isRTL, itemImagesPath, textColor, imageHeight }
   const router = useRouter();
 
   const itemCode = item.itemCode || "unknown";
+  const itemId = item.itemId || "";
 
   const renderImage = ({ item }) => (
     <View style={styles.slide}>
@@ -38,7 +39,7 @@ const Item = React.memo(({ item, isRTL, itemImagesPath, textColor, imageHeight }
           // Navigate to AddToCart screen when image is clicked
           router.push({
             pathname: "/screens/AddToCart/AddToCartView",
-            params: { itemCode },
+            params: { itemId },
           });
         }}
       >
@@ -115,7 +116,7 @@ const Item = React.memo(({ item, isRTL, itemImagesPath, textColor, imageHeight }
           // Navigate to AddToCart screen when description is clicked
           router.push({
             pathname: "/screens/AddToCart/AddToCartView",
-            params: { itemCode },
+            params: { itemId },
           });
         }}
       >
@@ -194,13 +195,13 @@ const ItemList = ({ data, itemImagesPath, onScroll, headerHeight = 0 }) => {
   const adjustedData =
     data.length % 2 === 0
       ? data
-      : [...data, { itemCode: "empty", imageData: [] }];
+      : [...data, { itemId: "empty", imageData: [] }];
 
   const getColor = (item) => (item === selectedId ? "white" : "black");
 
   const renderItem = useCallback(
     ({ item }) => {
-      if (item.itemCode === "empty") {
+      if (item.itemId === "empty") {
         return <View style={[styles.emptyItem, { height: imageHeight }]} />;
       }
 
@@ -222,7 +223,7 @@ const ItemList = ({ data, itemImagesPath, onScroll, headerHeight = 0 }) => {
       <FlatList
         data={adjustedData}
         renderItem={renderItem}
-        keyExtractor={(item) => item.itemCode.toString()}
+        keyExtractor={(item) => String(item.itemId)}
         extraData={selectedId}
         numColumns={2}
         initialNumToRender={10}

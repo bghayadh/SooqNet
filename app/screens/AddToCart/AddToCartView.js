@@ -28,7 +28,7 @@ import KeyboardScreen, {
 } from "../../Components/KeyboardScreen";
 
 const onAddCartPress = async (
-  itemCode,
+  itemId,
   itemData,
   colorID,
   colorName,
@@ -83,7 +83,7 @@ const onAddCartPress = async (
 
   try {
     const response = await axios.get(url + "/GetItemAvailableQtySooqNet", {
-      params: { itemCode: itemCode, color: colorName, size: itemSize },
+      params: { itemId: itemId, color: colorName, size: itemSize },
     });
 
     const availableQty = response.data?.itemAvailableQty;
@@ -102,9 +102,10 @@ const onAddCartPress = async (
     return;
   }
 
-  // Generate unique ID for the item based on itemCode, colorID, and itemSize
-  const ID = itemCode + "_" + colorID + "_" + itemSize;
+  // Unique line id from the item identity, color and size.
+  const ID = itemId + "_" + colorID + "_" + itemSize;
   const quentity = quantity;
+  const itemCode = itemData[0] ? itemData[0][0] : "";
   const itemName = itemData[0][1];
   const arabicItemName = itemData[0][6];
   const rate = itemData[0][2];
@@ -113,6 +114,7 @@ const onAddCartPress = async (
   // Create the cart item object
   const cartItem = {
     ID,
+    id: itemId,
     itemCode,
     colorID,
     colorName,
@@ -179,7 +181,7 @@ const onAddCartPress = async (
 
 const AddToCartView = () => {
   const keyboardVisible = useKeyboardVisible();
-  const { itemCode } = useLocalSearchParams();
+  const { itemId } = useLocalSearchParams();
   const insets = useSafeAreaInsets();
   const [itemData, setItemData] = useState([]);
   const [itemImage, setItemImage] = useState([]);
@@ -223,7 +225,7 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
 
   useEffect(() => {
     const fetchData = async () => {
-      if (!itemCode) return;
+      if (!itemId) return;
 
       setLoading(true);
       setSelectedQuantity("1");
@@ -231,7 +233,7 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
       try {
         // console.log("ipAddress "+ipAddress)
         const response = await axios.get(url + "/GetItemDetails", {
-          params: { itemCode: itemCode },
+          params: { itemId: itemId },
         });
 
         const {
@@ -306,7 +308,7 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
     };
 
     fetchData();
-  }, [itemCode]);
+  }, [itemId]);
 
   const scrollRef = useRef(null);
   const quantityY = useRef(0);
@@ -545,7 +547,7 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
                       ? itemImage?.[0]?.IMAGE_NAME
                       : null);
                   onAddCartPress(
-                    itemCode,
+                    itemId,
                     itemData,
                     selectedColorID,
                     selectedColorName,

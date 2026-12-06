@@ -10,6 +10,7 @@ import {
 import apiClient, { isAuthError } from "../../Services/apiClient";
 import { useRouter } from "expo-router";
 import Navbar from "../../Navigations/Navbar";
+import BrandHeader from "../../Components/BrandHeader";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -95,6 +96,7 @@ const MyOrders = () => {
 
   return (
     <View style={styles.container}>
+      <BrandHeader variant="bar" showBack showBrand={false} />
       <Text style={styles.title}> {t("myOrders")}</Text>
       {loading ? (
         <ActivityIndicator size="large" color="#007bff" style={styles.loader} />

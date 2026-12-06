@@ -5,6 +5,7 @@ import { useLocalSearchParams } from 'expo-router';
 import apiClient, { isAuthError } from '../../Services/apiClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Navbar from '../../Navigations/Navbar';
+import BrandHeader from '../../Components/BrandHeader';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -105,7 +106,7 @@ const EditAccountDetails = () => {
   };
 
   return (
-    <><KeyboardAwareScrollView
+    <><BrandHeader variant="bar" showBack showBrand={false} /><KeyboardAwareScrollView
       style={styles.container}
       contentContainerStyle={[styles.scrollViewContent, { paddingBottom: keyboardVisible ? 24 : 72 + insets.bottom }]}
       keyboardShouldPersistTaps="handled"

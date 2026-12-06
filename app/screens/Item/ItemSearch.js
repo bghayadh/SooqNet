@@ -4,6 +4,7 @@ import axios from 'axios';
 import {Ionicons} from '@expo/vector-icons';
 import {ipAddress,port,webAppPath,url} from "@env";
 import i18next from 'i18next';
+import { setSearchFacets } from '../../Services/searchFacets';
 
 const ItemSearch = ({ searchText, setSearchText,setShowFlatList, onSearchResults }) => {
 
@@ -51,10 +52,16 @@ const ItemSearch = ({ searchText, setSearchText,setShowFlatList, onSearchResults
       });
 
       if (response && response.data && response.data.cat1TitlesList && response.data.cat1ItemsList) {
-      
+
         const cat1TitlesList = response.data.cat1TitlesList;
         const cat1ItemsList = response.data.cat1ItemsList;
-          
+
+        // The category map of the whole result set (every level, with prefix
+        // counts). The search screens render the category row and its counters
+        // from this store, so a drill never re-stamps a row (which used to wipe
+        // the row's image). See Services/searchFacets.
+        setSearchFacets(response.data.searchFacets, response.data.searchFacetTotal);
+
         return [
           { title: 'All', count: cat1ItemsList.length, categoryCode: 'AllCatOptions', searchText, ArabicTitle: tArabic('all')},
           ...cat1TitlesList.map((element) => {

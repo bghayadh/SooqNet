@@ -16,6 +16,7 @@ import { useRouter } from "expo-router";
 import { useLocalSearchParams } from "expo-router";
 import apiClient, { isAuthError } from "../../Services/apiClient";
 import Navbar from "../../Navigations/Navbar";
+import BrandHeader from "../../Components/BrandHeader";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -238,6 +239,7 @@ const EditAddress = () => {
 
   return (
     <>
+      <BrandHeader variant="bar" showBack showBrand={false} />
       <KeyboardAwareScrollView
         style={styles.container}
         contentContainerStyle={{

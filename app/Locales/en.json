@@ -3,6 +3,7 @@
 "searchPlaceholder": "Search",
 "loadingText": "Loading...",
 "productVideo": "Product video",
+"bannerSlide": "Banner",
 
 "all": "All",
 
@@ -10,6 +11,7 @@
 "languageSaveFailed": "Could not save your language. Please try again.",
 
 "home":"HOME",
+"homeChip":"Home",
 "basket":"BASKET",
 "login":"LOGIN",
 "myaccount":"My Account",
@@ -84,7 +86,7 @@
   "continue":"Continue",
   "pleaseFillAllFields":"Please fill in all fields",
   "pleaseEnterValidEmailAddress":"Please enter a valid email address",
-  "pleaseEnterValidPhoneNumber":"Please enter a valid phone number (8 digits)",
+  "pleaseEnterValidPhoneNumber":"Please enter a valid phone number",
   "pleaseEnterValidLatitude":"Please enter a valid latitude",
   "pleaseEnterValidLongitude":"Please enter a valid longitude",
 
@@ -138,6 +140,20 @@
   "selectStoreTitle":"Collection Store Required",
   "selectStoreAlert":"Please select a collection store.",
   "collectionMessage":"Your order will be ready for collection at {{store}}. Please bring your order number with you.",
+  "contactInformation":"Contact Information",
+  "deliveryInformation":"Delivery Information",
+  "pinYourLocation":"Pin your location on the map",
+  "noLocationSet":"No location set yet (optional)",
+  "usingSavedAddress":"Using your saved address",
+  "locationPinned":"Location pinned",
+  "tapToPinHint":"Tap anywhere on the map to pin your location.",
+  "useMyCurrentLocation":"Use my current location",
+  "done":"Done",
+  "optional":"optional",
+  "storeDetailsNote":"We will send you a text message once your order is ready for collection.",
+  "completePurchase":"Complete Purchase",
+  "close":"Close",
+  "emptyBasket":"Your basket is empty. Add some items before proceeding to checkout.",
 
   "orderConfirmation":"Order Confirmation",
   "orderRecievedStat":"We've received your order and will begin processing shortly.",

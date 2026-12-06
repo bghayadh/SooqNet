@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useKeyboardVisible } from "../../Components/KeyboardScreen"; // adjust the path
 import LanguagePickerModal from "../../Components/LanguagePickerModal";
+import BrandHeader from "../../Components/BrandHeader";
 import {
   applyAppLanguage,
   languageName,
@@ -140,6 +141,7 @@ const LoginScreen = () => {
           paddingBottom: keyboardVisible ? 24 : 72 + insets.bottom,
         }}
       >
+        <BrandHeader variant="auth" />
         <View style={styles.titleContainer}>
           <Text style={styles.titleText}>{t("Login")}</Text>
         </View>
@@ -216,13 +218,12 @@ const styles = StyleSheet.create({
   },
   titleContainer: {
     alignItems: "center",
-    marginBottom: 50,
+    marginBottom: 24,
   },
   titleText: {
-    fontSize: 32,
-    fontWeight: "bold",
-    color: "#333",
-    marginBottom: 10,
+    fontSize: 20,
+    fontWeight: "normal",
+    color: "#666",
   },
   inputContainer: {
     backgroundColor: "#fff",

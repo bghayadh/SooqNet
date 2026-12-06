@@ -16,12 +16,18 @@ import {
   Image,
   Keyboard,
   TouchableWithoutFeedback,
+  Linking,
 } from "react-native";
 import axios from "axios";
 import { useRouter } from "expo-router";
 import ItemSearch from "./Item/ItemSearch";
+import CategoryList from "./Item/CategoryList";
+import SearchOrigin from "./Item/SearchOrigin";
+import { searchChildRows } from "../Services/searchFacets";
 import { ipAddress, port, webAppPath, url } from "@env";
 import Navbar from "../Navigations/Navbar";
+import BannerCarousel from "../Components/BannerCarousel";
+import BrandHeader from "../Components/BrandHeader";
 import { useTranslation } from "react-i18next"; // Importing useTranslation hook
 import i18next from "i18next";
 import KeyboardScreen, {
@@ -55,6 +61,15 @@ const HomePage = () => {
   const [searchText, setSearchText] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [imageBasePath, setImageBasePath] = useState("");
+  // LAYOUT tab banner (see BannerService on the server): slides already resolved
+  // for the current language, the media folder and the display mode.
+  const [banners, setBanners] = useState([]);
+  const [bannerImagesBase, setBannerImagesBase] = useState("");
+  const [bannerMode, setBannerMode] = useState("full");
+  const [bannerHeight, setBannerHeight] = useState(280);
+  // 0 = the app follows the web banner height.
+  const [bannerHeightMobile, setBannerHeightMobile] = useState(0);
+  const [bannerStretch, setBannerStretch] = useState(false);
   const router = useRouter();
   const { t, i18n } = useTranslation(); // Access translation function
   const currentLang = i18next.language;
@@ -69,11 +84,18 @@ const HomePage = () => {
     const fetchData = async () => {
       try {
         setLoading(true);
-        const response = await axios.get(url + "/getCat1DetailsAndPaths");
+        const response = await axios.get(url + "/getCat1DetailsAndPaths", {
+          params: { lang: i18next.language },
+        });
 
-        if (response?.data?.imageBasePathDetails) {
-          const details = response.data.imageBasePathDetails;
-          const [categoriesImagesPath, relPath] = details[0];
+        // The relative/absolute flag is shared by every media folder; read it
+        // once so the category images and the banner resolve the same way.
+        const basePathDetails = response?.data?.imageBasePathDetails;
+        const relPath =
+          basePathDetails && basePathDetails[0] ? basePathDetails[0][1] : null;
+
+        if (basePathDetails && basePathDetails[0]) {
+          const [categoriesImagesPath] = basePathDetails[0];
 
           const basePath =
             relPath === "1"
@@ -82,6 +104,27 @@ const HomePage = () => {
 
           setImageBasePath(basePath);
         }
+
+        /* Home banner. An empty list is the normal "nothing to show" answer
+           (Display Banner off, no live slide, no image) and renders nothing. */
+        const bannerPath = response?.data?.bannerImagesPath || "";
+        if (bannerPath) {
+          setBannerImagesBase(
+            relPath === "1"
+              ? url + bannerPath
+              : "https://" + ipAddress + ":" + port + bannerPath,
+          );
+        } else {
+          setBannerImagesBase("");
+        }
+        setBanners(
+          Array.isArray(response?.data?.banners) ? response.data.banners : [],
+        );
+        setBannerMode(response?.data?.bannerMode === "fit" ? "fit" : "full");
+        setBannerHeight(Number(response?.data?.bannerHeight) || 280);
+        setBannerHeightMobile(Number(response?.data?.bannerHeightMobile) || 0);
+        setBannerStretch(String(response?.data?.bannerStretch) === "1");
+
         if (response && response.data && response.data.category1List) {
           setData(response.data.category1List);
         } else {
@@ -156,6 +199,58 @@ const HomePage = () => {
     setSearchResults(results);
   };
 
+  /**
+   * A banner slide opens the same screen a manual category tap opens, with the
+   * full path code and the title chain the server resolved (so the path bar
+   * reads exactly as if the shopper had drilled down by hand). A "url" link is
+   * opened in the browser; an internal web path (a value starting with "/") has
+   * no mobile equivalent and is ignored.
+   */
+  const handleBannerPress = (slide) => {
+    if (!slide) return;
+    const type = String(slide.linkType || "").toLowerCase();
+    const value = String(slide.linkValue || "").trim();
+    if (!value) return;
+
+    if (type === "category") {
+      const titles = slide.titles || {};
+      const english = String(titles.en || "").trim();
+      const arabic = String(titles.ar || "").trim();
+      // A stale code (deleted category) resolves to no titles: ignore the link
+      // rather than open an empty category page.
+      if (!english) return;
+      router.push({
+        pathname: "/screens/Item/ItemView",
+        params: {
+          catCode: value,
+          catTitle: english,
+          arabicCatTitle: arabic || english,
+          source: "category",
+        },
+      });
+      return;
+    }
+
+    if (type === "url" && /^https?:\/\//i.test(value)) {
+      Linking.openURL(value).catch(() => {
+        /* an unreachable URL is never a reason to crash the home screen */
+      });
+    }
+  };
+
+  // Banner goes below the search and above the category grid, and scrolls with
+  // the grid (a FlatList header), so it never eats the first product rows.
+  const bannerHeader = banners.length ? (
+    <BannerCarousel
+      banners={banners}
+      imagesBase={bannerImagesBase}
+      mode={bannerMode}
+      height={bannerHeightMobile > 0 ? bannerHeightMobile : bannerHeight}
+      stretch={bannerStretch}
+      onSlidePress={handleBannerPress}
+    />
+  ) : null;
+
   return (
     <TouchableWithoutFeedback
       onPress={() => {
@@ -166,6 +261,7 @@ const HomePage = () => {
       }}
     >
       <SafeAreaView style={styles.container} edges={["top"]}>
+        <BrandHeader variant="home" />
         <ItemSearch
           searchText={searchText}
           setSearchText={setSearchText}
@@ -181,6 +277,7 @@ const HomePage = () => {
               renderItem={renderCategory}
               keyExtractor={(item, index) => index.toString()}
               numColumns={numColumns}
+              ListHeaderComponent={bannerHeader}
               keyboardShouldPersistTaps="handled"
               columnWrapperStyle={{
                 justifyContent: "space-between",
@@ -190,45 +287,30 @@ const HomePage = () => {
               }}
               contentContainerStyle={{
                 flexGrow: 1,
-                justifyContent: "center",
+                // Centred only when there is no banner: the banner must start
+                // right under the search bar, not float in the middle.
+                justifyContent: bannerHeader ? "flex-start" : "center",
                 paddingBottom: keyboardVisible ? 16 : 72 + insets.bottom,
               }}
             />
           ) : (
-            <ScrollView
-              style={styles.resultsContainer}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{
-                paddingBottom: keyboardVisible ? 16 : 72 + insets.bottom,
+            <SearchOrigin
+              searchKey={searchText}
+              catImagesPath={imageBasePath}
+              onCategoryPress={(code, title, arabicTitle) => {
+                router.push({
+                  pathname: "/screens/Item/ItemView",
+                  params: {
+                    catCode: code,
+                    catTitle: title,
+                    arabicCatTitle: arabicTitle,
+                    source: "search",
+                    searchKey: searchText,
+                    routeOrigin: "home",
+                  },
+                });
               }}
-            >
-              {searchResults.map((result, index) => (
-                <TouchableOpacity
-                  key={index}
-                  style={styles.resultItem}
-                  onPress={() => {
-                    router.push({
-                      pathname: "/screens/Item/ItemView",
-                      params: {
-                        catCode: result.categoryCode,
-                        catTitle: result.title,
-                        arabicCatTitle: result.ArabicTitle,
-                        source: "search",
-                        searchKey: searchText,
-                        routeOrigin: "home",
-                      },
-                    });
-                  }}
-                >
-                  <Text style={styles.resultText}>
-                    {i18next.language === "en"
-                      ? result.title
-                      : result.ArabicTitle}
-                  </Text>
-                  <Text style={styles.resultCount}>{result.count}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+            />
           )}
         </KeyboardScreen>
         {!keyboardVisible && <Navbar activetab="home" />}
@@ -246,6 +328,9 @@ const styles = StyleSheet.create({
   resultsContainer: {
     marginTop: 50,
     paddingHorizontal: 20,
+  },
+  searchRowContainer: {
+    marginTop: 8,
   },
   resultItem: {
     flexDirection: "row",

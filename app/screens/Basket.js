@@ -178,12 +178,14 @@ const Basket = () => {
         {
           dictParameter: basketData.map(
             ({
+              id,
               itemCode,
               colorName,
               itemSize,
               itemName,
               arabicItemName,
             }) => ({
+              itemId: id,
               itemCode,
               colorName,
               itemSize,
@@ -213,9 +215,9 @@ const Basket = () => {
       for (let i = 0; i < basketData.length; i++) {
         const basketItem = basketData[i];
 
-        // Find the matching entry in qtyItemList by itemCode
+        // Find the matching entry in qtyItemList by item id
         const matchedRow = qtyItemList.find(
-          (row) => row && row[1] === basketItem.itemCode,
+          (row) => row && row[1] === basketItem.id,
         );
 
         if (matchedRow) {
@@ -236,7 +238,7 @@ const Basket = () => {
           const userData = JSON.parse(storedLoginDetails);
           if (userData.isLoggedIn === "true") {
             // console.log("login identifier "+userData.loginIdentifier)
-            router.push("/screens/Checkout/GuestPersonalInfo");
+            router.push("/screens/Checkout/Checkout");
           } else {
             // A stored login that is no longer valid must not silently stop checkout.
             router.push("/screens/Checkout/CheckoutLogin");

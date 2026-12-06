@@ -8,6 +8,7 @@ import apiClient from '../../Services/apiClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { applyAppLanguage, rememberProfileLanguage } from '../../Services/appLanguage';
+import BrandHeader from '../../Components/BrandHeader';
 
 
 const CheckoutLogin = () => {
@@ -65,7 +66,7 @@ const CheckoutLogin = () => {
         // profile immediately, the native direction on the next app start.
         await applyAppLanguage(preferredLanguage, { reload: false });
 
-        router.push('/screens/Checkout/GuestPersonalInfo');
+        router.push('/screens/Checkout/Checkout');
       } 
       else {
         Alert.alert("Login Failed", response.data.Message || "Invalid credentials");
@@ -82,7 +83,7 @@ const CheckoutLogin = () => {
 
   const handleGuestLogin = () => {
     try{
-    router.push('/screens/Checkout/GuestPersonalInfo');
+    router.push('/screens/Checkout/Checkout');
   }
   catch{
     Alert.alert("Error", "Something went wrong. Please try again.");
@@ -96,6 +97,7 @@ const CheckoutLogin = () => {
       keyboardShouldPersistTaps="handled"
       bottomOffset={60}
     >
+      <BrandHeader variant="auth" />
       <Text style={styles.title}>{t('signInStat')}</Text>
 
       <TextInput
@@ -144,9 +146,10 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 20,
-    fontWeight: 'thin',
-    marginBottom: 10,
-    marginTop:40
+    fontWeight: 'normal',
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 24,
   },
   input: {
     width: '100%',

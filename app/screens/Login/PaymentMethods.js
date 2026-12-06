@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, TextInput, TouchableOpacity, Alert, ScrollView,
 import { Ionicons } from "@expo/vector-icons";
 import apiClient, { isAuthError } from "../../Services/apiClient";
 import Navbar from "../../Navigations/Navbar";
+import BrandHeader from "../../Components/BrandHeader";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -172,6 +173,7 @@ const PaymentMethods = () => {
 
   return (
     <>
+      <BrandHeader variant="bar" showBack showBrand={false} />
       <ScrollView
         style={styles.container}
         // 72 + insets matches every other screen so the last card always clears

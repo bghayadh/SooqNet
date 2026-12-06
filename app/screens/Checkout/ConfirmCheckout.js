@@ -4,6 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage'; // Import AsyncStorage
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
+import BrandHeader from '../../Components/BrandHeader';
 
 const ConfirmCheckout = () => {
   const router = useRouter(); 
@@ -42,6 +43,7 @@ const ConfirmCheckout = () => {
 
   return (
     <View style={styles.container}>
+      <BrandHeader variant="auth" />
       <Text style={styles.header}>{t('orderConfirmation')}</Text>
       
       <Text style={styles.message}>
@@ -70,10 +72,10 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   header: {
-    fontSize: 26,
-    fontWeight: 'bold',
-    color: '#2a9d8f', 
-    marginBottom: 15,
+    fontSize: 20,
+    fontWeight: 'normal',
+    color: '#666',
+    marginBottom: 24,
   },
   message: {
     fontSize: 18,

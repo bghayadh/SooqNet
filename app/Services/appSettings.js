@@ -1,5 +1,6 @@
 import apiClient from "./apiClient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { ipAddress, port, url } from "@env";
 
 /**
  * Checkout settings the app must share with the server, loaded from
@@ -32,6 +33,14 @@ function normalize(data) {
       ? true
       : Boolean(data.cashOnDeliveryEnabled),
     savedCards: Array.isArray(data && data.savedCards) ? data.savedCards : [],
+    // LAYOUT-tab branding: the application name and the optional brand icon.
+    // `brandIcon` is the context-relative path ("/resources/images/..."); it is
+    // resolved to an absolute URL by {@link getBrandIconUri} with the app host.
+    applicationName: String((data && data.applicationName) || "").trim(),
+    applicationNameAr: String((data && data.applicationNameAr) || "").trim(),
+    brandIcon: String((data && data.brandIcon) || "").trim(),
+    brandIconEnabled: Boolean(data && data.brandIconEnabled),
+    relativePath: String((data && data.relativePath) || "0").trim(),
   };
 }
 
@@ -76,8 +85,55 @@ export async function getAppSettings() {
   return null;
 }
 
+/**
+ * Cheap read for screens that only need the branding (the brand header on
+ * every screen): the in-memory copy, else the last copy on the device, and only
+ * a single background fetch when nothing is known yet. Unlike
+ * {@link getAppSettings} this never forces a network round trip per mount, so
+ * navigating between screens does not hammer the server.
+ *
+ * @returns {Promise<object|null>} the settings, or {@code null} when unknown.
+ */
+export async function peekAppSettings() {
+  if (cachedSettings) return cachedSettings;
+  try {
+    const stored = await AsyncStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      cachedSettings = normalize(JSON.parse(stored));
+      return cachedSettings;
+    }
+  } catch (storageError) {
+    // fall through to the one-time fetch below
+  }
+  try {
+    return await fetchAppSettings(false);
+  } catch (error) {
+    return null;
+  }
+}
+
 /** Formats an amount with the configured currency, for example "USD 12.50". */
 export function formatMoney(amount, currency) {
   const value = Number(amount) || 0;
   return currency ? `${currency} ${value.toFixed(2)}` : value.toFixed(2);
+}
+
+/**
+ * Resolves the brand icon to an absolute URL the phone can load, or "" when the
+ * icon is disabled / not configured. The server returns the same
+ * context-relative path the web uses ("/resources/images/brand_....png"); the
+ * app turns it into an absolute URL with its own host, exactly like the category
+ * and banner images (relative to the web app when `relativePath === "1"`, else
+ * the absolute host).
+ *
+ * @param {{brandIconEnabled?: boolean, brandIcon?: string, relativePath?: string}|null} settings
+ * @returns {string} an absolute URL, or "" when there is no icon to show.
+ */
+export function getBrandIconUri(settings) {
+  if (!settings || !settings.brandIconEnabled) return "";
+  const path = settings.brandIcon;
+  if (!path) return "";
+  return settings.relativePath === "1"
+    ? url + path
+    : "https://" + ipAddress + ":" + port + path;
 }

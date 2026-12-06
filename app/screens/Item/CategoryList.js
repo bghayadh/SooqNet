@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import i18next from 'i18next';
  
 const Category = ({ item,isRTL, onPress, isSelected ,catImagesPath}) => {
     const backgroundColor = isSelected ? '#d3d3d3' : 'white'; // Highlight color for selected category
     const textColor = isSelected ? 'black' : 'black'; // Text color
-    
+    // Search rows append the prefix count at index 6 (see Services/searchFacets);
+    // a normal category row has no index 6, so no badge is shown.
+    const count = item[6];
+
 
     return (
         <TouchableOpacity
@@ -32,11 +36,45 @@ const Category = ({ item,isRTL, onPress, isSelected ,catImagesPath}) => {
             >
             {isRTL ? item[5] : item[1]}
             </Text>
+            {count !== undefined && count !== null && (
+                <View style={[styles.countBadge, isRTL ? styles.countBadgeRtl : styles.countBadgeLtr]}>
+                    <Text style={styles.countText}>{count}</Text>
+                </View>
+            )}
         </TouchableOpacity>
     );
 };
 
-const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImagesPath }) => {
+/**
+ * The Home chip of the category row (ItemView only - it is NOT the navbar Home,
+ * which leaves for the Home screen). It takes the shopper back to the C1 list
+ * with the default category selected, so it is only rendered when the row is
+ * not already the C1 list. Same chip shape as a category, never "selected".
+ */
+const HomeCategory = ({ isRTL, onPress }) => (
+    <TouchableOpacity
+        onPress={onPress}
+        style={[
+            styles.cat,
+            isRTL ? styles.catRtl : styles.catLtr,
+        ]}
+    >
+        <View style={styles.imageContainer}>
+            <Ionicons name="home" size={26} color="black" />
+        </View>
+        <Text
+            numberOfLines={2}
+            style={[
+                styles.title,
+                isRTL ? styles.titleRtl : styles.titleLtr,
+            ]}
+        >
+            {i18next.t('homeChip')}
+        </Text>
+    </TouchableOpacity>
+);
+
+const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImagesPath, showHome, isRootList, onHomePress }) => {
     const lang = i18next.language;
     const isRTL = lang === 'ar';
 
@@ -47,7 +85,7 @@ const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImag
             onPress={() => {
                 onCategoryPress(item[0], item[1],item[5]); 
             }}
-            isSelected={lastCatLevel && selectedId === item[0]} 
+            isSelected={(lastCatLevel || isRootList) && selectedId === item[0]} 
             catImagesPath={catImagesPath}
         />
     );
@@ -60,6 +98,11 @@ const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImag
                 keyExtractor={(item) => item[4].toString()} 
                 horizontal
                 showsHorizontalScrollIndicator={false}
+                ListHeaderComponent={
+                    showHome ? (
+                        <HomeCategory isRTL={isRTL} onPress={onHomePress} />
+                    ) : null
+                }
                 style={[
                     styles.horizontalList,
                     isRTL && { alignSelf: 'flex-start', marginRight: 0, marginLeft: 'auto' }, // Align the whole FlatList container
@@ -114,6 +157,31 @@ const styles = StyleSheet.create({
         height: '100%',
         resizeMode:'stretch',
       },
+    countBadge: {
+        position: 'absolute',
+        top: 2,
+        right: 2,
+        minWidth: 18,
+        height: 18,
+        borderRadius: 9,
+        backgroundColor: '#CC071E',
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 4,
+    },
+    countBadgeRtl: {
+        right: undefined,
+        left: 2,
+    },
+    countBadgeLtr: {
+        left: undefined,
+        right: 2,
+    },
+    countText: {
+        color: '#fff',
+        fontSize: 11,
+        fontWeight: '700',
+    },
     horizontalList: {
         paddingVertical: 2,
     },

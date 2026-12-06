@@ -22,6 +22,8 @@ import { useRouter } from "expo-router";
 import ItemSearch from "./ItemSearch";
 import ItemFilter from "./ItemFilter";
 import CategoryPath from "./CategoryPath";
+import SearchOrigin from "./SearchOrigin";
+import { searchChildRows, searchChainTitles, searchChildren, searchSelfRow } from "../../Services/searchFacets";
 import { ipAddress, port, webAppPath, url } from "@env";
 import Navbar from "../../Navigations/Navbar";
 import i18next from "i18next";
@@ -48,6 +50,12 @@ function ItemView() {
   const [loading, setLoading] = useState(true);
   const [fullCatCode, setFullCatCode] = useState(catCode || ""); // Initialize with catCode
   const [lastCatLevel, setLastCatLevel] = useState(false);
+  // True when the category row is the C1 list itself (C1-only market, or after the
+  // Home chip). Always taken from the server response, never set locally.
+  const [isRootList, setIsRootList] = useState(false);
+  // Bumped when the shopper taps the category that is already selected in the C1
+  // list: the early return below would otherwise make that tap a dead one.
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [showFlatList, setShowFlatList] = useState(true);
   const [searchResults, setSearchResults] = useState([]);
   const [searchText, setSearchText] = useState(searchKey);
@@ -56,6 +64,10 @@ function ItemView() {
       ? routeSavedFullCatCode
       : fullCatCode,
   ); // Conditionally initialize savedFullCatCode with routeSavedFullCatCode if source is "search"
+  // The Home chip already fetched the C1 list + default category; the effect consumes
+  // this instead of re-issuing the same request when the code changes (or the tap is
+  // a re-load of the code that is already selected).
+  const pendingRootResponse = useRef(null);
   const router = useRouter();
   const [selectedSort, setSelectedSort] = useState(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -164,59 +176,72 @@ function ItemView() {
     };
   }, []);
 
+  // Shared by the category effect and the Home chip: everything a (re)load resets.
+  const resetViewState = () => {
+    collapse.setValue(0); // re-show the header on every (re)load
+    collapseTarget.current = 0;
+    lastScrollY.current = 0;
+    priceRangeCustomized.current = false;
+    setMaxPrice(0);
+    setSelectedPriceRange([0, 0]);
+  };
+
+  // Single mapping of a /SooqNetGetCatItem response into state (items, category row,
+  // price bounds, media bases, filter options). Indexes are append-only.
+  const applyCategoryResponse = (data) => {
+    setItemData(data?.category1List || []);
+    const fetchedMaxPrice = Math.max(0, Math.ceil(Number(data?.maxPrice) || 0));
+    setMaxPrice(fetchedMaxPrice);
+    setSelectedPriceRange([0, fetchedMaxPrice]);
+    // Handle category data
+    setCatData(data?.subCategory1List || []);
+    // Set lastCatLevel from server response
+    setLastCatLevel(data?.lastCatLevel || false);
+    setIsRootList(data?.isRootList === true);
+
+    const itemImageBasePath =
+      data?.relativePath === "1"
+        ? url + data?.itemImagesPath
+        : "https://" +
+          ipAddress +
+          ":" +
+          port +
+          data?.itemImagesPath;
+    setItemImagesPath(itemImageBasePath);
+
+    const catImageBasePath =
+      data?.relativePath === "1"
+        ? url + data?.catImagesPath
+        : "https://" +
+          ipAddress +
+          ":" +
+          port +
+          data?.catImagesPath;
+    setCatImagesPath(catImageBasePath);
+
+    const sortedSizeOptions = sortSizes(data?.sizeOptions || []); // Sort sizeOptions from smallest to largest
+    setSizeOptions(sortedSizeOptions);
+    setColorsOptions(data?.colorsOptions);
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       if (!fullCatCode) return; // Prevent fetch if no category code
 
       try {
         setLoading(true);
-        collapse.setValue(0); // re-show the header on every (re)load
-        collapseTarget.current = 0;
-        lastScrollY.current = 0;
-        priceRangeCustomized.current = false;
-        setMaxPrice(0);
-        setSelectedPriceRange([0, 0]);
+        resetViewState();
         console.log("ipAddress " + ipAddress);
-        const response = await axios.get(url + "/SooqNetGetCatItem", {
-          params: { catID: fullCatCode, source, searchKey },
-        });
-
-        // Handle item data
-        setItemData(response?.data?.category1List || []);
-        const fetchedMaxPrice = Math.max(
-          0,
-          Math.ceil(Number(response?.data?.maxPrice) || 0),
-        );
-        setMaxPrice(fetchedMaxPrice);
-        setSelectedPriceRange([0, fetchedMaxPrice]);
-        // Handle category data
-        setCatData(response?.data?.subCategory1List || []);
-        // Set lastCatLevel from server response
-        setLastCatLevel(response?.data?.lastCatLevel || false);
-
-        const itemImageBasePath =
-          response?.data?.relativePath === "1"
-            ? url + response?.data?.itemImagesPath
-            : "https://" +
-              ipAddress +
-              ":" +
-              port +
-              response?.data?.itemImagesPath;
-        setItemImagesPath(itemImageBasePath);
-
-        const catImageBasePath =
-          response?.data?.relativePath === "1"
-            ? url + response?.data?.catImagesPath
-            : "https://" +
-              ipAddress +
-              ":" +
-              port +
-              response?.data?.catImagesPath;
-        setCatImagesPath(catImageBasePath);
-
-        const sortedSizeOptions = sortSizes(response?.data?.sizeOptions || []); // Sort sizeOptions from smallest to largest
-        setSizeOptions(sortedSizeOptions);
-        setColorsOptions(response?.data?.colorsOptions);
+        // The Home chip already has this response; use it instead of asking twice.
+        let data = pendingRootResponse.current;
+        pendingRootResponse.current = null;
+        if (!data) {
+          const response = await axios.get(url + "/SooqNetGetCatItem", {
+            params: { catID: fullCatCode, source, searchKey },
+          });
+          data = response?.data;
+        }
+        applyCategoryResponse(data);
       } catch (error) {
         console.error("Error fetching data:", error.message);
         setItemData([]);
@@ -231,7 +256,7 @@ function ItemView() {
     };
 
     fetchData();
-  }, [fullCatCode, source, searchKey]);
+  }, [fullCatCode, source, searchKey, reloadNonce]);
 
   // Function to handle category selection
   const handleCategoryPress = (newCatCode, newCatTitle, newArabicCatTitle) => {
@@ -240,6 +265,19 @@ function ItemView() {
     setSelectedColors([]);
     priceRangeCustomized.current = false;
     setSelectedPriceRange([0, 0]);
+
+    // Search rows carry the FULL path code (e.g. "MEN-SBP"), not a single
+    // segment, so they must be assigned directly - appending would produce a
+    // doubled code like "MEN-MEN-SBP" and an empty result. The title chain for
+    // the path bar is rebuilt from the facet store.
+    if (source === "search") {
+      const chain = searchChainTitles(newCatCode);
+      setFullCatCode(newCatCode);
+      setFullCatTitles(chain.title || newCatTitle || "");
+      setFullArabicCatTitles(chain.arabicTitle || newArabicCatTitle || "");
+      return;
+    }
+
     const codes = fullCatCode.split("-");
     const titles = fullCatTitles.split("-");
     const arabictitles = fullArabicCatTitles?.split("-") || [];
@@ -247,7 +285,10 @@ function ItemView() {
     if (lastCatLevel && codes.length > 0) {
       // Replace the last category if lastCatLevel is true
       if (codes[codes.length - 1] === newCatCode) {
-        // If the new category is the same as the last one, do nothing
+        // Tapping the category that is already selected. In the C1 list (a C1-only
+        // market, or after the Home chip) this is the only way to open it, so the
+        // query is re-run; on any deeper level it stays a no-op.
+        if (isRootList) setReloadNonce((n) => n + 1);
         return;
       } else {
         // Replace the last category with the new category
@@ -278,6 +319,60 @@ function ItemView() {
     setFullArabicCatTitles(combinedArabicCatTitle);
   };
 
+  /**
+   * The Home chip of the category row (not the navbar Home, which leaves for the
+   * Home screen). It asks the server for the C1 list plus the default category -
+   * SYSTEM_SETTINGS.DEFALUT_MARKET_CAT, or the first C1 when none is configured -
+   * so the app never guesses the code. The response already carries the C1 row,
+   * the default category's items and its resolved titles.
+   */
+  const handleHomePress = async () => {
+    setSelectedSort(null);
+    setSelectedSizes([]);
+    setSelectedColors([]);
+    resetViewState();
+    setLoading(true);
+    try {
+      const response = await axios.get(url + "/SooqNetGetCatItem", {
+        params: { root: 1, source: "category" },
+      });
+      const data = response?.data;
+      if (data?.resolvedCatCode) {
+        // Hand the response to the effect (one request, not two) and make sure the
+        // effect runs even when the resolved code is the one already selected.
+        pendingRootResponse.current = data;
+        setFullCatCode(data.resolvedCatCode);
+        setFullCatTitles(data.resolvedCatTitle || "");
+        setFullArabicCatTitles(data.resolvedArabicCatTitle || "");
+        setReloadNonce((n) => n + 1);
+        // Loading stays on: the effect owns the rest of this load. Clearing it here
+        // would paint one frame with the previous category row (the "blink").
+      } else {
+        // No visible C1 at all: nothing to navigate to, just show the empty page.
+        applyCategoryResponse(data);
+        setLoading(false);
+      }
+    } catch (error) {
+      // A failed Home press keeps the current view; it must never blank the page.
+      console.error("Error loading the home category:", error.message);
+      setLoading(false);
+    }
+  };
+
+  /**
+   * The Home chip during a SEARCH (not the navbar Home). It returns to the
+   * origin results - the C1 search row built from the facet store - so the
+   * shopper can start the drill again from the top, exactly like the web
+   * market's "All" reset. No request: the row comes from the store.
+   */
+  const handleSearchHome = () => {
+    setSelectedSort(null);
+    setSelectedSizes([]);
+    setSelectedColors([]);
+    resetViewState();
+    setShowFlatList(false); // origin (C1) search row
+  };
+
   const handlePathPress = (newCatCode, newCatTitle, newArabicCatTitle) => {
     priceRangeCustomized.current = false;
     setSelectedPriceRange([0, 0]);
@@ -296,6 +391,14 @@ function ItemView() {
       priceRangeCustomized.current = false;
       setSelectedPriceRange([0, 0]);
 
+      // The origin (C1) search row is the top of the search drill: Back leaves
+      // ItemView instead of being consumed here (which used to strand the
+      // shopper with no Home button and a dead Back button).
+      if (!showFlatList) {
+        router.back();
+        return true;
+      }
+
       const codes = fullCatCode.split("-");
       const titles = fullCatTitles.split("-");
       const arabictitles = fullArabicCatTitles.split("-");
@@ -312,52 +415,13 @@ function ItemView() {
         return true;
       } else {
         if (source === "search") {
+          // Back at the C1 level of a search: return to the search category row.
+          // The row and its counters come from the facet store (populated by
+          // ItemSearch), so there is nothing to re-fetch and nothing to re-stamp.
           console.log("Backhandler, the source is search");
-          try {
-            setLoading(true);
-            // Make an Axios request to refetch search results based on the searchKey
-            const response = await axios.get(url + "/GetCategory1BySearchKey", {
-              params: { searchKey },
-            });
-
-            console.log("axios sent for GetCatehory1BySearchKey");
-
-            // Process and set the search results, similar to handleSearch in ItemSearch
-            const cat1TitlesList = response.data.cat1TitlesList || [];
-            const cat1ItemsList = response.data.cat1ItemsList || [];
-
-            const results = [
-              {
-                title: "All",
-                count: cat1ItemsList.length,
-                categoryCode: "AllCatOptions",
-                searchText: searchKey,
-              },
-              ...cat1TitlesList.map((element) => {
-                const cat1Code = element[0];
-                const count = cat1ItemsList.reduce(
-                  (acc, itemCatCode) =>
-                    itemCatCode[0] === cat1Code ? acc + 1 : acc,
-                  0,
-                );
-                return {
-                  title: element[1],
-                  count,
-                  categoryCode: cat1Code,
-                  searchText: searchKey,
-                };
-              }),
-            ];
-
-            setSearchResults(results);
-            setShowFlatList(false);
-            setLoading(false);
-            return true; // Indicate we handled the back action
-          } catch (error) {
-            console.error("Error fetching search results:", error);
-            setLoading(false);
-            return false; // Let the back action continue if there's an error
-          }
+          setShowFlatList(false);
+          setLoading(false);
+          return true; // Indicate we handled the back action
         } else {
           //navigation.navigate('screens/HomePage'); // Navigate to HomePage screen
           router.back();
@@ -371,7 +435,7 @@ function ItemView() {
       backAction,
     );
     return () => backHandler.remove(); // Clean up the event listener
-  }, [fullCatCode, searchKey, source]);
+  }, [fullCatCode, searchKey, source, showFlatList]);
 
   const handleSizeChange = (sizes) => {
     setSelectedSizes(sizes);
@@ -489,6 +553,20 @@ function ItemView() {
       savedFullCatCode.current = fullCatCode; // Save `fullCatCode` before search
     }
   };
+  // Search category row: show the children of the current node; when the node
+  // is a LEAF (no children in the result set) keep showing the node itself and
+  // mark it selected - the same "stay on the last level, selected" behaviour as
+  // normal category navigation and the web search.
+  const searchChildrenList = source === "search" ? searchChildren(fullCatCode) : [];
+  const searchIsLeaf = source === "search" && searchChildrenList.length === 0;
+  const rowData = source === "search"
+    ? (searchIsLeaf ? searchSelfRow(fullCatCode) : searchChildRows(fullCatCode))
+    : catData;
+  const rowSelectedId = source === "search"
+    ? (searchIsLeaf ? fullCatCode : undefined)
+    : fullCatCode.split("-").pop();
+  const rowLastCatLevel = source === "search" ? searchIsLeaf : lastCatLevel;
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: "white" }]}>
       <TouchableWithoutFeedback
@@ -521,11 +599,14 @@ function ItemView() {
             )}
             <View onLayout={handleCatLayout}>
               <CategoryList
-                data={catData}
+                data={rowData}
                 catImagesPath={catImagesPath}
                 onCategoryPress={handleCategoryPress}
-                lastCatLevel={lastCatLevel}
-                selectedId={fullCatCode.split("-").pop()}
+                lastCatLevel={rowLastCatLevel}
+                selectedId={rowSelectedId}
+                showHome={!isRootList}
+                isRootList={isRootList}
+                onHomePress={source === "search" ? handleSearchHome : handleHomePress}
               />
             </View>
 
@@ -578,39 +659,17 @@ function ItemView() {
             />
           </View>
         ) : (
-          <ScrollView
-            style={styles.resultsContainer}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{
-              paddingBottom: keyboardVisible ? 16 : 72 + insets.bottom,
+          <SearchOrigin
+            searchKey={searchText}
+            catImagesPath={catImagesPath}
+            onCategoryPress={(code, title, arabicTitle) => {
+              const chain = searchChainTitles(code);
+              setFullCatCode(code);
+              setFullCatTitles(chain.title || title || "");
+              setFullArabicCatTitles(chain.arabicTitle || arabicTitle || "");
+              setShowFlatList(true); // open the category browser for the tapped node
             }}
-          >
-            {searchResults.map((result, index) => (
-              <TouchableOpacity
-                key={index}
-                style={styles.resultItem}
-                onPress={() => {
-                  router.push({
-                    pathname: "/screens/Item/ItemView",
-                    params: {
-                      catCode: result.categoryCode,
-                      catTitle: result.title,
-                      arabicCatTitle: result.ArabicTitle,
-                      source: "search",
-                      searchKey: searchText,
-                      savedFullCatCode: savedFullCatCode.current,
-                      routeOrigin: "itemView",
-                    },
-                  });
-                }}
-              >
-                <Text style={styles.resultText}>
-                  {isRTL ? result.ArabicTitle : result.title}
-                </Text>
-                <Text style={styles.resultCount}>{result.count}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          />
         )}
       </KeyboardScreen>
       {!keyboardVisible && <Navbar activetab="" />}
@@ -644,6 +703,9 @@ const styles = StyleSheet.create({
   resultsContainer: {
     marginTop: 50,
     paddingHorizontal: 20,
+  },
+  searchRowContainer: {
+    marginTop: 8,
   },
   resultItem: {
     flexDirection: "row",

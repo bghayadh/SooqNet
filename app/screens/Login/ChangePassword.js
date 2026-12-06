@@ -6,6 +6,7 @@ import apiClient, { isAuthError } from '../../Services/apiClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from "expo-router";
 import Navbar from '../../Navigations/Navbar';
+import BrandHeader from '../../Components/BrandHeader';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -108,6 +109,7 @@ const ChangePassword = () => {
       keyboardShouldPersistTaps="handled"
       bottomOffset={60}
     >
+      <BrandHeader variant="auth" />
       <Text style={styles.title}>{t('changePassword')}</Text>
       <View style={styles.inputContainer}>
         <TextInput style={styles.input} placeholder={t('oldPassword')} secureTextEntry value={oldPassword} onChangeText={setOldPassword} />
@@ -144,11 +146,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 50,
+    fontSize: 20,
+    fontWeight: 'normal',
+    color: '#666',
     textAlign: 'center',
-    color: '#333',
+    marginBottom: 24,
   },
   inputContainer: {
     flexDirection: 'row',

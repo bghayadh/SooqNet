@@ -5,6 +5,7 @@ import {ipAddress,port,webAppPath,url} from "@env";
 import apiClient, { isAuthError } from '../../Services/apiClient';
 import { MaterialIcons } from '@expo/vector-icons'; 
 import Navbar from '../../Navigations/Navbar';
+import BrandHeader from '../../Components/BrandHeader';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -149,6 +150,7 @@ const OrderDetails = () => {
 
   return (
     <View style={styles.container}>
+      <BrandHeader variant="bar" showBack showBrand={false} />
       {orderHeader ? (
         <>
       <View style={styles.orderInfo}>
