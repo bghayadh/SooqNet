@@ -45,11 +45,16 @@ export async function fetchLaunchAd(language) {
 
 function normalize(data) {
   const images = data.images && typeof data.images === "object" ? data.images : {};
+  const type =
+    data.type === "video" ? "video" : data.type === "html" ? "html" : "image";
   return {
     id: String(data.id || ""),
     revision: String(data.revision || "0"),
     title: String(data.title || ""),
-    type: data.type === "video" ? "video" : "image",
+    type,
+    // The complete HTML creative (inline CSS and JS included), drawn in a
+    // script-enabled but origin-isolated WebView - never in the app's own UI.
+    html: type === "html" ? String(data.html || "") : "",
     images: {
       mobile: String(images.mobile || ""),
       desktop: String(images.desktop || ""),
@@ -66,7 +71,10 @@ function normalize(data) {
     sizeMode: String(data.sizeMode || "medium"),
     backdropOpacity: Number(data.backdropOpacity) || 0,
     backdropColor: String(data.backdropColor || "#000000"),
-    creativeOpacity: Number(data.creativeOpacity) || 100,
+    creativeOpacity:
+      data.creativeOpacity === undefined || data.creativeOpacity === null
+        ? 100
+        : Number(data.creativeOpacity),
     closeButton: data.closeButton !== false,
     closeOnBackdrop: data.closeOnBackdrop !== false,
     videoMuted: data.videoMuted !== false,

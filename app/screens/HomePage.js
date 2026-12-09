@@ -21,9 +21,7 @@ import {
 import axios from "axios";
 import { useRouter } from "expo-router";
 import ItemSearch from "./Item/ItemSearch";
-import CategoryList from "./Item/CategoryList";
 import SearchOrigin from "./Item/SearchOrigin";
-import { searchChildRows } from "../Services/searchFacets";
 import { ipAddress, port, webAppPath, url } from "@env";
 import Navbar from "../Navigations/Navbar";
 import BannerCarousel from "../Components/BannerCarousel";

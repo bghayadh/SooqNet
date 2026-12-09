@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
+  Linking,
   Modal,
   Pressable,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { WebView } from "react-native-webview";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import i18next from "i18next";
 import { imageUri, mediaUri } from "../Services/launchAd";
@@ -28,6 +30,33 @@ import { imageUri, mediaUri } from "../Services/launchAd";
 
 const RATIO = 3 / 4; // portrait default until the artwork is measured
 const SIZE_WIDTH = { small: 0.72, medium: 0.86, large: 0.94, full: 1 };
+
+/**
+ * The HTML creative may run its own script, but it must never be able to
+ * replace this app's UI with a web page: only the document it was given loads
+ * inside the frame. This is the app-side twin of the web's
+ * `sandbox="allow-scripts"` (React Native's WebView has no sandbox attribute,
+ * so the rule has to be enforced through configuration).
+ *
+ * A link the shopper taps is the campaign's call to action, so it is handed to
+ * the phone's own browser - the same thing the web does when the frame is
+ * allowed to navigate the top page on a user gesture.
+ */
+function handleFrameNavigation(request) {
+  const target = String((request && request.url) || "");
+  if (
+    target === "" ||
+    target === "about:blank" ||
+    target.startsWith("about:") ||
+    target.startsWith("data:")
+  ) {
+    return true;
+  }
+  if (/^https?:\/\//i.test(target)) {
+    Linking.openURL(target).catch(() => {});
+  }
+  return false;
+}
 
 function hexToRgba(hex, alpha) {
   let value = String(hex || "#000000").trim();
@@ -109,6 +138,7 @@ export default function LaunchAdModal({ ad, onClose }) {
   );
 
   const isVideo = ad && ad.type === "video" && !!videoSource;
+  const isHtml = !!(ad && ad.type === "html" && ad.html);
 
   // expo-video needs a player; it is created only for a video campaign.
   const player = useVideoPlayer(isVideo ? videoSource : null, (instance) => {
@@ -122,6 +152,11 @@ export default function LaunchAdModal({ ad, onClose }) {
 
   const backdropAlpha = Math.max(0, Math.min(100, ad.backdropOpacity)) / 100;
   const cardOpacity = Math.max(0, Math.min(100, ad.creativeOpacity)) / 100;
+  // The HTML document decides its own layout, so the frame needs an explicit
+  // height rather than an intrinsic one.
+  const htmlHeight = isFull
+    ? height
+    : Math.max(240, Math.min(maxCardHeight, Math.round(height * 0.7)));
 
   return (
     <Modal
@@ -148,7 +183,23 @@ export default function LaunchAdModal({ ad, onClose }) {
           ]}
           onPress={() => {}}
         >
-          {isVideo ? (
+          {isHtml ? (
+            <WebView
+              originWhitelist={["*"]}
+              source={{ html: ad.html }}
+              style={{ width: "100%", height: htmlHeight, backgroundColor: "#fff" }}
+              javaScriptEnabled
+              domStorageEnabled={false}
+              allowFileAccess={false}
+              allowFileAccessFromFileURLs={false}
+              allowUniversalAccessFromFileURLs={false}
+              setSupportMultipleWindows={false}
+              // Only the document itself may load inside the frame. A link the
+              // shopper taps opens in the phone's browser, exactly like the
+              // web's user-activated top navigation.
+              onShouldStartLoadWithRequest={handleFrameNavigation}
+            />
+          ) : isVideo ? (
             <VideoView
               player={player}
               style={{ width: "100%", height: height * 0.6 }}
