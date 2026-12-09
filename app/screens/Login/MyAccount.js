@@ -5,15 +5,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient, { isAuthError } from '../../Services/apiClient';
-import Navbar from '../../Navigations/Navbar';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LanguagePickerModal from '../../Components/LanguagePickerModal';
 import { applyAppLanguage, languageName, normalizeLanguage } from '../../Services/appLanguage';
 
 const MyAccount = () => {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const {loggedClientFullName,loginIdentifier } = useLocalSearchParams();
   const [loggedUser, setLoggedUser] = useState(loggedClientFullName || "");
@@ -90,7 +87,7 @@ const MyAccount = () => {
 
    
     return (
-        <><ScrollView style={styles.loggedInContainer} contentContainerStyle={{ paddingBottom: 72 + insets.bottom }}>
+        <><ScrollView style={styles.loggedInContainer} contentContainerStyle={{ paddingBottom: 24 }}>
         <View style={styles.greetingView}><Text style={styles.greeting}>{t('welcome')} {loggedUser.split(" ")[0]},</Text>
         </View>
         <View style={styles.avatarContainer}>
@@ -192,7 +189,7 @@ const MyAccount = () => {
         onClose={() => setLanguagePickerVisible(false)}
         onSelect={handleLanguageChange}
       />
-      <Navbar activetab="myaccount" /></>
+      </>
       );
 };
 

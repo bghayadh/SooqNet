@@ -9,14 +9,11 @@ import {
 } from "react-native";
 import apiClient, { isAuthError } from "../../Services/apiClient";
 import { useRouter } from "expo-router";
-import Navbar from "../../Navigations/Navbar";
 import BrandHeader from "../../Components/BrandHeader";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const MyOrders = () => {
-  const insets = useSafeAreaInsets();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
@@ -103,14 +100,14 @@ const MyOrders = () => {
       ) : orders.length > 0 ? (
         <FlatList
           data={orders}
-          contentContainerStyle={{ paddingBottom: 72 + insets.bottom }}
+          contentContainerStyle={{ paddingBottom: 24 }}
           renderItem={renderItem}
           keyExtractor={(item) => item.id.toString()}
         />
       ) : (
         <Text style={styles.noOrdersText}>{t("nothingInOrderYetStat")}</Text>
       )}
-      <Navbar activetab="" />
+      
     </View>
   );
 };

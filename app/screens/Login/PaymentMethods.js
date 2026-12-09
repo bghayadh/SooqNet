@@ -2,11 +2,9 @@ import React, { useState, useEffect } from "react";
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, Alert, ScrollView, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import apiClient, { isAuthError } from "../../Services/apiClient";
-import Navbar from "../../Navigations/Navbar";
 import BrandHeader from "../../Components/BrandHeader";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
  * Manage the signed-in customer's saved payment cards.
@@ -16,7 +14,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
  * My Account → Payment Cards screen and feeds the checkout card picker.
  */
 const PaymentMethods = () => {
-  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const isRTL = i18next.language === "ar";
 
@@ -176,9 +173,9 @@ const PaymentMethods = () => {
       <BrandHeader variant="bar" showBack showBrand={false} />
       <ScrollView
         style={styles.container}
-        // 72 + insets matches every other screen so the last card always clears
-        // the fixed navbar (the bar is ~54px tall).
-        contentContainerStyle={{ paddingBottom: 72 + insets.bottom }}
+        // The global navbar is part of the layout flow, so only breathing
+        // room is needed here.
+        contentContainerStyle={{ paddingBottom: 24 }}
       >
         <View style={[styles.headerRow, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
           <Text style={styles.header}>{t("paymentMethods")}</Text>
@@ -257,7 +254,7 @@ const PaymentMethods = () => {
           </View>
         )}
       </ScrollView>
-      <Navbar activetab="myaccount" />
+      
     </>
   );
 };

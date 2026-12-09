@@ -12,7 +12,6 @@ import { ipAddress, port, webAppPath, url } from "@env";
 import apiClient from "../../Services/apiClient";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Navbar from "../../Navigations/Navbar";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -138,7 +137,7 @@ const LoginScreen = () => {
           justifyContent: "center",
           paddingHorizontal: 20,
           paddingTop: insets.top + 16,
-          paddingBottom: keyboardVisible ? 24 : 72 + insets.bottom,
+          paddingBottom: 24,
         }}
       >
         <BrandHeader variant="auth" />
@@ -206,7 +205,7 @@ const LoginScreen = () => {
         onSelect={handleLanguageChange}
       />
 
-      {!keyboardVisible && <Navbar activetab="" />}
+      
     </View>
   );
 };

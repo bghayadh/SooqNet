@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   View,
   StyleSheet,
@@ -25,16 +22,11 @@ import CategoryPath from "./CategoryPath";
 import SearchOrigin from "./SearchOrigin";
 import { searchChildRows, searchChainTitles, searchChildren, searchSelfRow } from "../../Services/searchFacets";
 import { ipAddress, port, webAppPath, url } from "@env";
-import Navbar from "../../Navigations/Navbar";
 import i18next from "i18next";
-import KeyboardScreen, {
-  useKeyboardVisible,
-} from "../../Components/KeyboardScreen";
+import KeyboardScreen from "../../Components/KeyboardScreen";
 import { getAppSettings } from "../../Services/appSettings";
 
 function ItemView() {
-  const keyboardVisible = useKeyboardVisible();
-  const insets = useSafeAreaInsets();
   const {
     catCode,
     catTitle,
@@ -672,7 +664,7 @@ function ItemView() {
           />
         )}
       </KeyboardScreen>
-      {!keyboardVisible && <Navbar activetab="" />}
+      
     </SafeAreaView>
   );
 }

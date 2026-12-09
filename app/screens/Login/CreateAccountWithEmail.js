@@ -5,18 +5,13 @@ import { useLocalSearchParams } from 'expo-router';
 import apiClient from '../../Services/apiClient';
 import { useRouter } from "expo-router";
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Navbar from '../../Navigations/Navbar';
 import BrandHeader from '../../Components/BrandHeader';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { useKeyboardVisible } from '../../Components/KeyboardScreen';
 import { normalizeLanguage, rememberProfileLanguage } from '../../Services/appLanguage';
 
 const CreateAccount = () => {
-  const insets = useSafeAreaInsets();
-  const keyboardVisible = useKeyboardVisible();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [password, setPassword] = useState("");
@@ -177,7 +172,7 @@ const CreateAccount = () => {
   return (
     <><BrandHeader variant="bar" showBack showBrand={false} /><KeyboardAwareScrollView
       style={styles.container}
-      contentContainerStyle={[styles.scrollViewContent, { paddingBottom: keyboardVisible ? 24 : 72 + insets.bottom }]}
+      contentContainerStyle={[styles.scrollViewContent, { paddingBottom: 24 }]}
       keyboardShouldPersistTaps="handled"
       bottomOffset={60}
     >
@@ -308,7 +303,7 @@ const CreateAccount = () => {
       <TouchableOpacity style={styles.button} onPress={handleRegister}>
         <Text style={styles.buttonText}>{t('register')}</Text>
       </TouchableOpacity>
-    </KeyboardAwareScrollView>{!keyboardVisible && <Navbar activetab="" />}</>
+    </KeyboardAwareScrollView></>
 
   );
 };

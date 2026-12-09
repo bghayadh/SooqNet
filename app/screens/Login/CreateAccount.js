@@ -3,17 +3,12 @@ import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, Alert } fro
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import apiClient from '../../Services/apiClient';
-import Navbar from '../../Navigations/Navbar';
 import BrandHeader from '../../Components/BrandHeader';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { useKeyboardVisible } from '../../Components/KeyboardScreen';
 
 const CreateAccount = () => {
-  const insets = useSafeAreaInsets();
-  const keyboardVisible = useKeyboardVisible();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const { t, i18n } = useTranslation(); 
@@ -64,7 +59,7 @@ const handleContinueAction = async () => {
   return (
     <><KeyboardAwareScrollView
       style={styles.container}
-      contentContainerStyle={{ paddingBottom: keyboardVisible ? 24 : 72 + insets.bottom }}
+      contentContainerStyle={{ paddingBottom: 24 }}
       keyboardShouldPersistTaps="handled"
       bottomOffset={60}
     >
@@ -105,7 +100,7 @@ const handleContinueAction = async () => {
           <Text style={styles.socialButtonText}>{t('continueWithFacebook')}</Text>
         </View>
       </TouchableOpacity>  
-      </KeyboardAwareScrollView>{!keyboardVisible && <Navbar activetab="" />}</>
+      </KeyboardAwareScrollView></>
 
   );
 };

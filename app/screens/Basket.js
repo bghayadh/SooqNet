@@ -8,23 +8,16 @@ import {
   TouchableOpacity,
   TextInput,
 } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { MaterialIcons } from "@expo/vector-icons";
-import Navbar from "../Navigations/Navbar";
 import { useRouter } from "expo-router";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
 import apiClient from "../Services/apiClient";
-import KeyboardScreen, {
-  useKeyboardVisible,
-} from "../Components/KeyboardScreen";
+import KeyboardScreen from "../Components/KeyboardScreen";
 
 const Basket = () => {
-  const keyboardVisible = useKeyboardVisible();
   const [basketData, setBasketData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
@@ -33,7 +26,6 @@ const Basket = () => {
   const checkoutInFlight = useRef(false);
   const router = useRouter();
   const { t, i18n } = useTranslation();
-  const insets = useSafeAreaInsets();
 
   const lang = i18next.language;
   const isRTL = lang === "ar";
@@ -215,9 +207,11 @@ const Basket = () => {
       for (let i = 0; i < basketData.length; i++) {
         const basketItem = basketData[i];
 
-        // Find the matching entry in qtyItemList by item id
+        // Find the matching entry in qtyItemList by item code. The server rows are
+        // [itemQty, itemCode, itemName, arabicItemName], so index 1 is itemCode,
+        // which is what basketItem.itemCode carries (basketItem.id is ITEM.ITEM_ID).
         const matchedRow = qtyItemList.find(
-          (row) => row && row[1] === basketItem.id,
+          (row) => row && row[1] === basketItem.itemCode,
         );
 
         if (matchedRow) {
@@ -461,9 +455,9 @@ const Basket = () => {
         </View>
 
         <VirtualizedList
-          style={{ marginBottom: keyboardVisible ? 0 : 40 }}
+          style={{ marginBottom: 0 }}
           contentContainerStyle={{
-            paddingBottom: keyboardVisible ? 16 : 72 + insets.bottom,
+            paddingBottom: 16,
           }}
           data={basketData}
           initialNumToRender={10}
@@ -476,7 +470,7 @@ const Basket = () => {
           automaticallyAdjustKeyboardInsets
         />
       </KeyboardScreen>
-      {!keyboardVisible && <Navbar activetab="basket" />}
+      
     </SafeAreaView>
   );
 };

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Stack } from "expo-router";
+import { View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 // Imported for its side effect: it registers the translation resources
 // before any screen calls i18next.changeLanguage.
@@ -12,6 +13,7 @@ import {
   markLaunchAdSeen,
 } from "./Services/launchAd";
 import LaunchAdModal from "./Components/LaunchAdModal";
+import Navbar from "./Navigations/Navbar";
 import i18next from "i18next";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { useFonts, Pacifico_400Regular } from "@expo-google-fonts/pacifico";
@@ -109,12 +111,20 @@ export default function Layout() {
 
   return (
     <KeyboardProvider>
-      <Stack
-        screenOptions={{
-          headerShown: false, // This hides the header
-          animation: "slide_from_right", // Shein-like animation on both platforms
-        }}
-      />
+      <View style={{ flex: 1 }}>
+        {/* The stack takes every pixel above the global bottom navbar. */}
+        <View style={{ flex: 1 }}>
+          <Stack
+            screenOptions={{
+              headerShown: false, // This hides the header
+              animation: "slide_from_right", // Shein-like animation on both platforms
+            }}
+          />
+        </View>
+        {/* Present on every screen; hides itself while the keyboard is open and
+            derives the active tab from the current route. */}
+        <Navbar />
+      </View>
       {launchAd ? (
         <LaunchAdModal
           ad={launchAd}

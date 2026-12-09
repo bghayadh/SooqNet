@@ -9,14 +9,12 @@ import {
   TouchableOpacity,
   TextInput,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import axios from "axios";
 import ItemImages from "./ItemImages";
 import ItemDetailsComponent from "./ItemDetailsComponent";
 import { useLocalSearchParams } from "expo-router";
 import { ipAddress, port, webAppPath, url } from "@env";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Navbar from "../../Navigations/Navbar";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next"; // Importing useTranslation hook
 import Dialog from "react-native-dialog";
@@ -83,7 +81,14 @@ const onAddCartPress = async (
 
   try {
     const response = await axios.get(url + "/GetItemAvailableQtySooqNet", {
-      params: { itemId: itemId, color: colorName, size: itemSize },
+      // itemCode lets the server resolve the line even if the id it stored was
+      // produced by an older build (which published the Arabic name as the id).
+      params: {
+        itemId: itemId,
+        itemCode: itemData[0]?.[0] ?? "",
+        color: colorName,
+        size: itemSize,
+      },
     });
 
     const availableQty = response.data?.itemAvailableQty;
@@ -106,10 +111,10 @@ const onAddCartPress = async (
   const ID = itemId + "_" + colorID + "_" + itemSize;
   const quentity = quantity;
   const itemCode = itemData[0] ? itemData[0][0] : "";
-  const itemName = itemData[0][1];
-  const arabicItemName = itemData[0][6];
-  const rate = itemData[0][2];
-  const discount = itemData[0][3];
+  const itemName = itemData[0]?.[1];
+  const arabicItemName = itemData[0]?.[6];
+  const rate = itemData[0]?.[2];
+  const discount = itemData[0]?.[3];
 
   // Create the cart item object
   const cartItem = {
@@ -182,7 +187,9 @@ const onAddCartPress = async (
 const AddToCartView = () => {
   const keyboardVisible = useKeyboardVisible();
   const { itemId } = useLocalSearchParams();
-  const insets = useSafeAreaInsets();
+  // Expo Router can hand a repeated query parameter back as an array; the API
+  // expects a single id, so normalise it once here.
+  const itemIdParam = Array.isArray(itemId) ? itemId[0] : itemId;
   const [itemData, setItemData] = useState([]);
   const [itemImage, setItemImage] = useState([]);
   const [itemColors, setItemColors] = useState([]);
@@ -225,15 +232,17 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
 
   useEffect(() => {
     const fetchData = async () => {
-      if (!itemId) return;
+      if (!itemIdParam) {
+        setLoading(false);
+        return;
+      }
 
       setLoading(true);
       setSelectedQuantity("1");
 
       try {
-        // console.log("ipAddress "+ipAddress)
         const response = await axios.get(url + "/GetItemDetails", {
-          params: { itemId: itemId },
+          params: { itemId: itemIdParam },
         });
 
         const {
@@ -245,53 +254,49 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
           wholesaleTiers: tiers,
           itemVideos: videos,
         } = response?.data || {};
-        console.log("itemDescList is: ", itemDescList);
+
+        // Every field the screen renders comes from itemDescList[0]. When the
+        // server cannot resolve the id it answers with an empty list, so all
+        // reads below are null-safe: a missing row shows the "unavailable"
+        // state instead of crashing the screen.
+        const itemRow = itemDescList?.[0] || null;
+
         setItemData(itemDescList || []);
-        console.log("itemDescList[0][8] is: ", itemDescList[0][8]);
-        console.log("itemImageList is: ", itemImageList);
-        console.log("itemImageList length is: ", itemImageList.length);
         setItemImage(itemImageList || []);
-        console.log("item");
-        console.log("itemImage is ", itemImage);
-        console.log("itemColorsList is: ", itemColorsList);
         setItemColors(itemColorsList || []);
-        console.log("itemSizeTypeList is: ", itemSizeTypeList);
         setItemSizes(itemSizeTypeList || []);
-        console.log("itemColorImages is: ", itemColorImages);
         setItemColorsImage(itemColorImages || []);
         setWholesaleTiers(tiers || []);
         setItemVideos(videos || []);
         setOutOfStock(response?.data?.outOfStock === true);
-        console.log(
-          "itemColorsList[0][2] is: ",
-          itemColorsList[0]?.[2] ?? null,
-        );
-        setSelectedColorID(itemColorsList[0]?.[2] ?? null); // Set the first color as the default selected color
-        setSelectedColorName(itemColorsList[0]?.[3] ?? null);
-        setSelectedColorArabicName(itemColorsList[0]?.[4] ?? null);
-        setNoSizeNoColor(itemDescList[0]?.[8] ?? null);
-        setNoSize(itemDescList[0]?.[9] ?? null);
-        setNoQuantityCheck(itemDescList[0]?.[10] ?? null);
-        var itemMinOrderQty = Math.max(1, parseInt(itemDescList[0]?.[12], 10) || 1);
+
+        setSelectedColorID(itemColorsList?.[0]?.[2] ?? null); // Set the first color as the default selected color
+        setSelectedColorName(itemColorsList?.[0]?.[3] ?? null);
+        setSelectedColorArabicName(itemColorsList?.[0]?.[4] ?? null);
+        setNoSizeNoColor(itemRow?.[8] ?? null);
+        setNoSize(itemRow?.[9] ?? null);
+        setNoQuantityCheck(itemRow?.[10] ?? null);
+        var itemMinOrderQty = Math.max(1, parseInt(itemRow?.[12], 10) || 1);
         setMinOrderQty(itemMinOrderQty);
         setSelectedQuantity(String(itemMinOrderQty));
 
-        if (response?.data?.imageBasePathDetails) {
-          const details = response.data.imageBasePathDetails;
-          const [itemImagesPath, colorImagesPath, relPath] = details[0];
+        // The settings row is normally a single row; an empty answer must only
+        // leave the image bases empty, never throw while destructuring.
+        const basePathRows = response?.data?.imageBasePathDetails;
+        const basePaths = Array.isArray(basePathRows) ? basePathRows[0] : null;
+        if (Array.isArray(basePaths)) {
+          const [itemImagesPath, colorImagesPath, relPath] = basePaths;
 
           const itemImagePath =
             relPath === "1"
               ? url + itemImagesPath
               : "https://" + ipAddress + ":" + port + itemImagesPath;
-          console.log("itemImagePath is ", itemImagePath);
           setItemImageBasePath(itemImagePath);
 
           const colorImagePath =
             relPath === "1"
               ? url + colorImagesPath
               : "https://" + ipAddress + ":" + port + colorImagesPath;
-          console.log("colorImagePath is ", colorImagePath);
           setColorImageBasePath(colorImagePath);
         }
       } catch (error) {
@@ -308,7 +313,7 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
     };
 
     fetchData();
-  }, [itemId]);
+  }, [itemIdParam]);
 
   const scrollRef = useRef(null);
   const quantityY = useRef(0);
@@ -328,7 +333,21 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
     return (
       <View style={styles.container}>
         <Text>Loading...</Text>
-        <Navbar activetab="" />
+        
+      </View>
+    );
+  }
+
+  // No row means the id did not resolve to an item (deleted item, or an id the
+  // server does not know). Rendering the detail blocks would dereference
+  // itemData[0] and crash the screen, so stop here with a plain message.
+  if (!itemData[0]) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.unavailableContainer}>
+          <Text style={styles.unavailableText}>{t("itemUnavailable")}</Text>
+        </View>
+        
       </View>
     );
   }
@@ -384,7 +403,7 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
       >
         <ItemImages
           imageData={
-            itemData[0][8] === "0" && itemColorsImage.length > 0
+            itemData[0]?.[8] === "0" && itemColorsImage.length > 0
               ? Array.isArray(itemColorsImage[selectedColorID])
                 ? itemColorsImage[selectedColorID]
                 : []
@@ -418,7 +437,7 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
             styles.detailsContainer,
             {
               paddingTop: IMAGE_MAX_HEIGHT,
-              paddingBottom: keyboardVisible ? 16 : 58 + insets.bottom,
+              paddingBottom: 16,
             },
           ]}
           scrollEventThrottle={16}
@@ -547,7 +566,7 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
                       ? itemImage?.[0]?.IMAGE_NAME
                       : null);
                   onAddCartPress(
-                    itemId,
+                    itemIdParam,
                     itemData,
                     selectedColorID,
                     selectedColorName,
@@ -580,7 +599,7 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
           <Dialog.Button label="OK" onPress={() => setDialogVisible(false)} />
         </Dialog.Container>
       </KeyboardScreen>
-      {!keyboardVisible && <Navbar activetab="" />}
+      
     </View>
   );
 };
@@ -589,6 +608,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingTop: 0,
+  },
+  unavailableContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+  unavailableText: {
+    fontSize: 16,
+    textAlign: "center",
+    color: "#444",
   },
   carouselContainer: {
     position: "absolute",

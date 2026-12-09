@@ -1,15 +1,37 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';  
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';  // Importing useTranslation hook
+import { useKeyboardVisible } from '../Components/KeyboardScreen';
 
-const Navbar = ({ activetab }) => { 
+/*
+ * Rendered once by app/_layout.js, so the active tab is derived from the route
+ * and no screen passes it any more. This preserves the old highlighting exactly:
+ * Home -> home, Basket -> basket, MyAccount/PaymentMethods -> myaccount, all
+ * other screens -> no highlighted tab.
+ */
+const tabForPath = (pathname) => {
+  const p = String(pathname || '');
+  if (p === '/' || p === '' || p.startsWith('/screens/HomePage')) return 'home';
+  if (p.startsWith('/screens/Basket')) return 'basket';
+  if (
+    p.startsWith('/screens/Login/MyAccount') ||
+    p.startsWith('/screens/Login/PaymentMethods')
+  ) {
+    return 'myaccount';
+  }
+  return '';
+};
+
+const Navbar = () => { 
   const router = useRouter();
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loggedClientFullName, setLoggedClientFullName] = useState("");
   const [loginIdentifier, setLoginIdentifier] = useState("");
@@ -21,6 +43,7 @@ const Navbar = ({ activetab }) => {
   const { t, i18n } = useTranslation();
   const lang =i18next.language;
   const isRTL = lang === 'ar';
+  const activetab = tabForPath(pathname);
 
   const readBasketCount = useCallback(async () => {
     try {
@@ -46,18 +69,14 @@ const Navbar = ({ activetab }) => {
   }, []);
 
   /*
-   * Refreshed on every focus (coming back from an item page, the basket or
-   * checkout) and then once a second while the screen stays focused, because
-   * adding to the basket happens on the same screen the navbar is already
-   * displayed on and no navigation event follows.
+   * The navbar now lives for the whole app, so a single interval keeps the
+   * basket badge live (there is no per-screen focus event any more).
    */
-  useFocusEffect(
-    useCallback(() => {
-      readBasketCount();
-      const timer = setInterval(readBasketCount, 1000);
-      return () => clearInterval(timer);
-    }, [readBasketCount])
-  );
+  useEffect(() => {
+    readBasketCount();
+    const timer = setInterval(readBasketCount, 1000);
+    return () => clearInterval(timer);
+  }, [readBasketCount]);
 
   
   useEffect(() => {
@@ -71,17 +90,29 @@ const Navbar = ({ activetab }) => {
             setLoggedClientFullName(userData.clientName);
             setLoginIdentifier(userData.loginIdentifier);
             setIsLoggedIn(true);
+            return;
           }
         }
+        // Not logged in (or the flag was cleared): reset, because this
+        // component now stays mounted across screens.
+        setIsLoggedIn(false);
+        setLoggedClientFullName("");
+        setLoginIdentifier("");
       } catch (error) {
         console.error("Error reading login data:", error);
+        setIsLoggedIn(false);
+        setLoggedClientFullName("");
+        setLoginIdentifier("");
       }
     };
     checkLoginStatus();
-  }, []);
+  }, [pathname]);
+
+  // Keeps the old behaviour: the bar disappears while the keyboard is open.
+  if (keyboardVisible) return null;
 
   return (
-<View style={[styles.navbar, { flexDirection: isRTL ? 'row-reverse' : 'row', bottom: insets.bottom }]}>
+<View style={[styles.navbar, { flexDirection: isRTL ? 'row-reverse' : 'row', paddingBottom: 4 + insets.bottom }]}>
   {/* Home Button */}
       <TouchableOpacity 
         style={[styles.navItemContainer]} 
@@ -184,10 +215,6 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 4,
     paddingHorizontal: 20,  
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     borderTopWidth: 2,
     borderColor: '#ddd',
     elevation: 10,  

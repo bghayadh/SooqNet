@@ -15,17 +15,12 @@ import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import { useLocalSearchParams } from "expo-router";
 import apiClient, { isAuthError } from "../../Services/apiClient";
-import Navbar from "../../Navigations/Navbar";
 import BrandHeader from "../../Components/BrandHeader";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useKeyboardVisible } from "../../Components/KeyboardScreen";
 
 const EditAddress = () => {
-  const insets = useSafeAreaInsets();
-  const keyboardVisible = useKeyboardVisible();
   const { loginIdentifier, loggedClientFullName } = useLocalSearchParams();
   const [address, setAddress] = useState("");
   const [country, setCountry] = useState("");
@@ -244,7 +239,7 @@ const EditAddress = () => {
         style={styles.container}
         contentContainerStyle={{
           flexGrow: 1,
-          paddingBottom: keyboardVisible ? 24 : 80 + insets.bottom,
+          paddingBottom: 24,
         }}
         keyboardShouldPersistTaps="handled"
         bottomOffset={60}
@@ -388,7 +383,7 @@ const EditAddress = () => {
           </>
         )}
       </KeyboardAwareScrollView>
-      {!keyboardVisible && <Navbar activetab="" />}
+      
     </>
   );
 };

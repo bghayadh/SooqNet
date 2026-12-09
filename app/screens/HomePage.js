@@ -1,8 +1,5 @@
 import React, { useState, useEffect } from "react";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   FlatList,
   StatusBar,
@@ -23,14 +20,11 @@ import { useRouter } from "expo-router";
 import ItemSearch from "./Item/ItemSearch";
 import SearchOrigin from "./Item/SearchOrigin";
 import { ipAddress, port, webAppPath, url } from "@env";
-import Navbar from "../Navigations/Navbar";
 import BannerCarousel from "../Components/BannerCarousel";
 import BrandHeader from "../Components/BrandHeader";
 import { useTranslation } from "react-i18next"; // Importing useTranslation hook
 import i18next from "i18next";
-import KeyboardScreen, {
-  useKeyboardVisible,
-} from "../Components/KeyboardScreen";
+import KeyboardScreen from "../Components/KeyboardScreen";
 
 const Category = ({ category, imageBasePath, onPress }) => (
   <TouchableOpacity
@@ -50,8 +44,6 @@ const Category = ({ category, imageBasePath, onPress }) => (
 );
 
 const HomePage = () => {
-  const keyboardVisible = useKeyboardVisible();
-  const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -288,7 +280,7 @@ const HomePage = () => {
                 // Centred only when there is no banner: the banner must start
                 // right under the search bar, not float in the middle.
                 justifyContent: bannerHeader ? "flex-start" : "center",
-                paddingBottom: keyboardVisible ? 16 : 72 + insets.bottom,
+                paddingBottom: 16,
               }}
             />
           ) : (
@@ -311,7 +303,7 @@ const HomePage = () => {
             />
           )}
         </KeyboardScreen>
-        {!keyboardVisible && <Navbar activetab="home" />}
+        
       </SafeAreaView>
     </TouchableWithoutFeedback>
   );

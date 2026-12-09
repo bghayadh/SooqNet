@@ -1,8 +1,5 @@
 import React, { useState, useCallback } from "react";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   FlatList,
   StyleSheet,
@@ -180,7 +177,6 @@ const Item = React.memo(({ item, isRTL, itemImagesPath, textColor, imageHeight }
 
 // ItemList Component
 const ItemList = ({ data, itemImagesPath, onScroll, headerHeight = 0 }) => {
-  const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState(null);
   const lang = i18next.language;
   const isRTL = lang === "ar";
@@ -232,7 +228,7 @@ const ItemList = ({ data, itemImagesPath, onScroll, headerHeight = 0 }) => {
         scrollEventThrottle={16}
         contentContainerStyle={[
           styles.flatListContent,
-          { paddingTop: headerHeight, paddingBottom: 72 + insets.bottom },
+          { paddingTop: headerHeight, paddingBottom: 24 },
         ]}
         columnWrapperStyle={{
           //justifyContent: 'space-between',

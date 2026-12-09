@@ -4,14 +4,11 @@ import { useLocalSearchParams } from 'expo-router';
 import {ipAddress,port,webAppPath,url} from "@env";
 import apiClient, { isAuthError } from '../../Services/apiClient';
 import { MaterialIcons } from '@expo/vector-icons'; 
-import Navbar from '../../Navigations/Navbar';
 import BrandHeader from '../../Components/BrandHeader';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const OrderDetails = () => {
-  const insets = useSafeAreaInsets();
   //const [orderDetails, setOrderDetails] = useState(null);
   const [loading, setLoading] = useState(true);
   const {orderID} = useLocalSearchParams();
@@ -175,7 +172,7 @@ const OrderDetails = () => {
 
           <VirtualizedList
             data={orderDetails.items}
-            contentContainerStyle={{ paddingBottom: 72 + insets.bottom }}
+            contentContainerStyle={{ paddingBottom: 24 }}
             initialNumToRender={4}
             renderItem={renderItem}
             keyExtractor={(item) => item.id.toString()}
@@ -186,7 +183,7 @@ const OrderDetails = () => {
       ) : (
         <Text style={styles.noOrders}>{t("noOrderDetailsFoundStat")}</Text>
       )}
-    <Navbar activetab="" />
+    
     </View>
   );
 };

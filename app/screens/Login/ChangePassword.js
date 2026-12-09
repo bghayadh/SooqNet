@@ -5,16 +5,13 @@ import { useLocalSearchParams } from 'expo-router';
 import apiClient, { isAuthError } from '../../Services/apiClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from "expo-router";
-import Navbar from '../../Navigations/Navbar';
 import BrandHeader from '../../Components/BrandHeader';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useKeyboardVisible } from '../../Components/KeyboardScreen';
 
 const ChangePassword = () => {
-  const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
 
   const {loginIdentifier,loggedClientFullName} = useLocalSearchParams();
@@ -103,7 +100,7 @@ const ChangePassword = () => {
         styles.container,
         {
           flexGrow: keyboardVisible ? 0 : 1,
-          paddingBottom: keyboardVisible ? 24 : 72 + insets.bottom,
+          paddingBottom: 24,
         },
       ]}
       keyboardShouldPersistTaps="handled"
@@ -131,7 +128,7 @@ const ChangePassword = () => {
         <Text style={styles.buttonText}>{t('changePassword')}</Text>
       </TouchableOpacity>
     </KeyboardAwareScrollView>
-    {!keyboardVisible && <Navbar activetab="" />}
+    
     </View>
   );
 };
