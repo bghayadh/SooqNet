@@ -244,6 +244,8 @@
   "unitPrice":"Unit Price",
   "netPrice":"Net Price",
   "noImage":"No Image",
+  "itemImages":"Item Images",
+  "close":"Close",
   "noOrderDetailsFoundStat":"No order details found.",
   "discount":"Discount",
   "delivery":"delivery"

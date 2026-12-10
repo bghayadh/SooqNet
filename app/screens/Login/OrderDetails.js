@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, Image, StyleSheet, VirtualizedList, ActivityIndicator } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Text, Image, StyleSheet, VirtualizedList, ActivityIndicator, Modal, TouchableOpacity, Pressable, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import {ipAddress,port,webAppPath,url} from "@env";
+import { ipAddress, port, webAppPath, url } from "@env";
 import apiClient, { isAuthError } from '../../Services/apiClient';
-import { MaterialIcons } from '@expo/vector-icons'; 
+import { MaterialIcons } from '@expo/vector-icons';
+import Carousel from 'react-native-reanimated-carousel';
 import BrandHeader from '../../Components/BrandHeader';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -12,11 +13,18 @@ const OrderDetails = () => {
   //const [orderDetails, setOrderDetails] = useState(null);
   const [loading, setLoading] = useState(true);
   const {orderID} = useLocalSearchParams();
-  const [orderDetails, setOrderDetails] = useState({ items: [], colorsImagesPath: '', relativePath: '' ,  OrderAllDetails: [], });
-  const { t, i18n } = useTranslation(); 
+  const [orderDetails, setOrderDetails] = useState({ items: [], colorsImagesPath: '', itemImagesPath: '', relativePath: '' ,  OrderAllDetails: [], });
+  /* The opened gallery: { title, images } — null while it is closed. */
+  const [gallery, setGallery] = useState(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const { t, i18n } = useTranslation();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const lang = i18next.language;
-  const isRTL = lang === 'ar'; 
+  const isRTL = lang === 'ar';
+
+  const cardWidth = Math.min(windowWidth * 0.92, 520);
+  const carouselHeight = Math.max(220, Math.min(windowHeight * 0.55, cardWidth * 1.1));
 
   useEffect(() => {
     const fetchOrderDetails = async () => {
@@ -27,6 +35,7 @@ const OrderDetails = () => {
         const {
           OrderItemsDetails = [],
           colorsImagesPath = '',
+          itemImagesPath = '',
           relativePath = '0',
           OrderAllDetails = [],
         } = response.data || {};
@@ -44,10 +53,17 @@ const OrderDetails = () => {
           hiddenCat: item[8],
           imageName: item[9],
           arabicname: item[10],
+          /* Appended by the server: the picture the line shows (the colour it
+             was bought in when that colour has one), the whole gallery of the
+             line, and the folder those names belong to. */
+          displayImage: item[11],
+          gallery: Array.isArray(item[12]) ? item[12] : [],
+          imageBase: item[13],
         }));
         setOrderDetails({
           items: fetchedItems,
           colorsImagesPath,
+          itemImagesPath,
           relativePath,
           OrderAllDetails: Array.isArray(OrderAllDetails) ? OrderAllDetails : [],
         });
@@ -56,7 +72,7 @@ const OrderDetails = () => {
         // A 401 (expired session) is handled by apiClient's redirect to login.
         if (!isAuthError(error)) {
           console.error('Error fetching order details:', error);
-          setOrderDetails({ items: [], colorsImagesPath: '', relativePath: '0', OrderAllDetails: [] });
+          setOrderDetails({ items: [], colorsImagesPath: '', itemImagesPath: '', relativePath: '0', OrderAllDetails: [] });
         }
       } finally {
         setLoading(false);
@@ -66,84 +82,142 @@ const OrderDetails = () => {
     fetchOrderDetails();
   }, []);
 
-  const constructImagePath = (imageName) => {
-    const basePath =
-      orderDetails.relativePath === '1'
-        ? url + orderDetails.colorsImagesPath
-        : 'https://' + ipAddress + ':' + port + orderDetails.colorsImagesPath;
-        return basePath + imageName;
-        
+  /* The image folders are System Settings values: item pictures live in
+     imagesPath and a colour's pictures in colorImagesPath, so the folder is
+     never guessed from the file name. */
+  const mediaBase = (folder) => {
+    const path = folder || '';
+    if (!path) {
+      return '';
+    }
+    return orderDetails.relativePath === '1'
+      ? url + path
+      : 'https://' + ipAddress + ':' + port + path;
   };
+
+  /* The gallery of one order line: the pictures of the colour it was bought
+     in when there are any, otherwise the item's own pictures. */
+  const galleryNames = (item) => {
+    if (Array.isArray(item.gallery) && item.gallery.length) {
+      return item.gallery.filter((name) => name && String(name).trim() !== '');
+    }
+    return item.imageName ? [item.imageName] : [];
+  };
+
+  const imageBaseFor = (item) =>
+    mediaBase(item.imageBase || orderDetails.colorsImagesPath || orderDetails.itemImagesPath);
+
+  const imageUrls = (item) => {
+    const base = imageBaseFor(item);
+    return galleryNames(item).map((name) => base + name);
+  };
+
+  const displayImage = (item) => imageUrls(item)[0] || '';
+
+  const openGallery = (item) => {
+    const images = imageUrls(item);
+    setGalleryIndex(0);
+    setGallery({
+      title: isRTL
+        ? (item.name !== 'delivery' ? item.arabicname : t("delivery"))
+        : (item.name !== 'delivery' ? item.name : t("delivery")),
+      images,
+    });
+  };
+
+  const closeGallery = () => setGallery(null);
 
   const getItemCount = () => (orderDetails?.items?.length ?? 0);
 
   const getItem = (data, index) => data[index];
 
-  const renderItem = ({ item }) => (
-    <View style={[styles.itemContainer,isRTL && { flexDirection: 'row-reverse' }]}>
-     {item.imageName ? (
-      <Image source={{ uri: constructImagePath(item.imageName) }} style={styles.itemImage} />
-    ) : (
-      <View style={styles.noImageContainer}>
-        <MaterialIcons name="image-not-supported" size={40} color="#aaa" />
-        <Text style={styles.noImageText}>{t("noImage")}</Text>
-      </View>
-    )}
-      <View style={styles.itemDetails}>
-        <Text style={styles.itemName}>{isRTL ?
-         (item.name !== 'delivery' ? item.arabicname : t("delivery")) :
-         (item.name !== 'delivery' ? item.name : t("delivery")) }</Text>
-        <View style={styles.gridContainer}>
-        
-          {item.hiddenCat=="false" && (
-          <>
-          <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
-            <Text style={styles.label}>{t("size")}:</Text>
-            <Text style={styles.value}>{item.size}</Text>
+  const renderItem = ({ item }) => {
+    const uri = displayImage(item);
+    const count = imageUrls(item).length;
+
+    return (
+      <Pressable
+        onPress={() => openGallery(item)}
+        style={[styles.itemContainer, isRTL && { flexDirection: 'row-reverse' }]}
+        accessibilityRole="button"
+        accessibilityLabel={t("itemImages")}
+      >
+        {uri ? (
+          <View>
+            <Image
+              source={{ uri }}
+              style={styles.itemImage}
+              resizeMode="contain"
+            />
+            {count > 1 && (
+              <View style={styles.imageCount}>
+                <Text style={styles.imageCountText}>{count}</Text>
+              </View>
+            )}
           </View>
-          <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
-            <Text style={styles.label}>{t("color")}: </Text>
-            <Text style={styles.value}>{item.color}</Text>
+        ) : (
+          <View style={styles.noImageContainer}>
+            <MaterialIcons name="image-not-supported" size={40} color="#aaa" />
+            <Text style={styles.noImageText}>{t("noImage")}</Text>
           </View>
-          </>
         )}
-          <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
-            <Text style={styles.label}>{t("quantity")}</Text>
-            <Text style={styles.value}>{item.qty}</Text>
-          </View>
-          <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
-            <Text style={styles.label}>{t("unitPrice")}:</Text>
-            <Text style={styles.value}> {isRTL ? `${item.unitPrice} $` : `$${item.unitPrice}`}</Text>
-          </View>
-          {item.discount > 0 && (
-             <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
-              <Text style={styles.label}>{t("discount")}:</Text>
-              <Text style={[styles.value, styles.discount]}> {isRTL ? `- ${item.discount} $` : `$-${item.discount}`}</Text>
-            </View>
-          )}
-           {item.hiddenCat=="false" && (
-          <>
-             <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
-            <Text style={styles.label}>{t("netPrice")}:</Text>
-            <Text style={styles.value}>{isRTL ? `${item.netPrice} $` : `$${item.netPrice}`}</Text>
-            </View>
-          </>
-        )}
+        <View style={styles.itemDetails}>
+          <Text style={styles.itemName}>{isRTL ?
+           (item.name !== 'delivery' ? item.arabicname : t("delivery")) :
+           (item.name !== 'delivery' ? item.name : t("delivery")) }</Text>
+          <View style={styles.gridContainer}>
           
-          <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
-            <Text style={styles.label}>{t("total")}</Text>
-            <Text style={styles.value}>{isRTL ? `${item.totalPrice} $` : `$${item.totalPrice}`}</Text>
+            {item.hiddenCat=="false" && (
+            <>
+            <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
+              <Text style={styles.label}>{t("size")}:</Text>
+              <Text style={styles.value}>{item.size}</Text>
+            </View>
+            <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
+              <Text style={styles.label}>{t("color")}: </Text>
+              <Text style={styles.value}>{item.color}</Text>
+            </View>
+            </>
+          )}
+            <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
+              <Text style={styles.label}>{t("quantity")}</Text>
+              <Text style={styles.value}>{item.qty}</Text>
+            </View>
+            <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
+              <Text style={styles.label}>{t("unitPrice")}:</Text>
+              <Text style={styles.value}> {isRTL ? `${item.unitPrice} $` : `$${item.unitPrice}`}</Text>
+            </View>
+            {item.discount > 0 && (
+               <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
+                <Text style={styles.label}>{t("discount")}:</Text>
+                <Text style={[styles.value, styles.discount]}> {isRTL ? `- ${item.discount} $` : `$-${item.discount}`}</Text>
+              </View>
+            )}
+             {item.hiddenCat=="false" && (
+            <>
+               <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
+              <Text style={styles.label}>{t("netPrice")}:</Text>
+              <Text style={styles.value}>{isRTL ? `${item.netPrice} $` : `$${item.netPrice}`}</Text>
+              </View>
+            </>
+          )}
+            
+            <View style={[styles.gridItem, isRTL && { flexDirection: 'row-reverse' }]}>
+              <Text style={styles.label}>{t("total")}</Text>
+              <Text style={styles.value}>{isRTL ? `${item.totalPrice} $` : `$${item.totalPrice}`}</Text>
+            </View>
           </View>
         </View>
-      </View>
-    </View>
-  );
+      </Pressable>
+    );
+  };
 
   if (loading) {
     return <ActivityIndicator size="large" color="#007bff" style={styles.loader} />;
   }
 
   const orderHeader = orderDetails?.OrderAllDetails?.[0];
+  const galleryImages = gallery ? gallery.images : [];
 
   return (
     <View style={styles.container}>
@@ -183,7 +257,65 @@ const OrderDetails = () => {
       ) : (
         <Text style={styles.noOrders}>{t("noOrderDetailsFoundStat")}</Text>
       )}
-    
+
+      {/* Tapping an item opens its pictures: the colour it was bought in when
+          that colour has pictures, otherwise the item's own. */}
+      <Modal
+        visible={gallery !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={closeGallery}
+      >
+        <View style={styles.galleryBackdrop}>
+          <View style={[styles.galleryCard, { width: cardWidth }]}>
+            <View style={[styles.galleryHead, isRTL && { flexDirection: 'row-reverse' }]}>
+              <Text style={styles.galleryTitle} numberOfLines={2}>
+                {gallery?.title || t("itemImages")}
+              </Text>
+              <TouchableOpacity
+                onPress={closeGallery}
+                style={styles.galleryClose}
+                accessibilityRole="button"
+                accessibilityLabel={t("close")}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <MaterialIcons name="close" size={24} color="#333" />
+              </TouchableOpacity>
+            </View>
+
+            {galleryImages.length > 0 ? (
+              <>
+                <Carousel
+                  key={galleryImages.join('|')}
+                  width={cardWidth}
+                  height={carouselHeight}
+                  data={galleryImages}
+                  loop={galleryImages.length > 1}
+                  autoPlay={false}
+                  scrollAnimationDuration={350}
+                  onSnapToItem={(index) => setGalleryIndex(index)}
+                  renderItem={({ item }) => (
+                    <Image source={{ uri: item }} style={styles.galleryImage} resizeMode="contain" />
+                  )}
+                />
+                {galleryImages.length > 1 && (
+                  <View style={styles.galleryCounter}>
+                    <Text style={styles.galleryCounterText}>
+                      {galleryIndex + 1} / {galleryImages.length}
+                    </Text>
+                  </View>
+                )}
+              </>
+            ) : (
+              <View style={styles.noImageContainer}>
+                <MaterialIcons name="image-not-supported" size={40} color="#aaa" />
+                <Text style={styles.noImageText}>{t("noImage")}</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+
     </View>
   );
 };
@@ -249,6 +381,23 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginTop:20,
   },
+  /* How many pictures the item has; the popup shows them all. */
+  imageCount: {
+    position: 'absolute',
+    bottom: 4,
+    right: 8,
+    minWidth: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+  },
+  imageCountText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '600',
+  },
   itemDetails: {
     flex: 1,
   },
@@ -310,6 +459,57 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#777',
     marginTop: 5,
+  },
+  galleryBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 12,
+  },
+  galleryCard: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  galleryHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderColor: '#eee',
+  },
+  galleryTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#333',
+  },
+  galleryClose: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
+  },
+  galleryImage: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#fff',
+  },
+  galleryCounter: {
+    position: 'absolute',
+    bottom: 10,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  galleryCounterText: {
+    color: '#fff',
+    fontSize: 12,
   },
   
 });

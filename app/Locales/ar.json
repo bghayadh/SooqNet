@@ -239,6 +239,8 @@
 "unitPrice": "سعر الوحدة",
 "netPrice": "السعر الصافي",
 "noImage": "لا توجد صورة",
+"itemImages": "صور المنتج",
+"close": "إغلاق",
 "noOrderDetailsFoundStat": "لم يتم العثور على تفاصيل الطلب.",
 "discount": "خصم",
 "delivery": "التوصيل"
