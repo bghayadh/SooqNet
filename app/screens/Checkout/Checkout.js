@@ -237,7 +237,9 @@ const Checkout = () => {
       totalBeforeDiscount += item.rate * item.quentity;
       totalDiscount += (item.rate - discountPrice) * item.quentity;
       totalAfterDiscount += discountPrice * item.quentity;
-      totalQty += item.quentity;
+      // Number(): a quantity stored as a string by an older build must not turn
+      // the total into a string ("0" + 2 === "02").
+      totalQty += Number(item.quentity) || 0;
     });
 
     // Click & Collect is always free; Home Delivery uses the configured rate.
@@ -496,39 +498,50 @@ const Checkout = () => {
 
     setSubmitting(true);
     try {
-      const response = await apiClient.post("/placeOrder", {
-        dictParameter: basketData.map((item) => {
-          const retailDiscount = Number(item.discount || 0);
-          const wholesaleDiscount = getWholesaleDiscount(item);
-          return {
-            ...item,
-            itemId: item.id,
-            discount:
-              100 *
-              (1 - (1 - retailDiscount / 100) * (1 - wholesaleDiscount / 100)),
-          };
-        }),
-        paymentMethod: effectivePaymentMethod,
-        paymentCardId:
-          effectivePaymentMethod === "Credit Card" ? selectedCardId : "",
-        customerName: `${firstName.trim()} ${lastName.trim()}`,
-        // Click & Collect has no delivery address; the branch is stored apart.
-        address: isClickCollect ? "" : address,
-        city: isClickCollect ? "" : city,
-        country: isClickCollect ? "" : country,
-        phoneNumber,
-        mobile: phoneNumber,
-        email,
-        long: isClickCollect ? "" : longitude,
-        lat: isClickCollect ? "" : latitude,
-        shippingMethod,
-        collectionStoreId: isClickCollect ? selectedStoreId : "",
-        // Items only: the server adds the delivery charge from SYSTEM_SETTINGS.
-        netTotal: totalAfterDiscount,
-        shippingFee: orderDeliveryFee,
-        totalQty,
-        totalAmount: totalAfterDiscount,
-      });
+      // Every quantity, price and total is normalised to a number here: a value
+      // stored as a string by an older build must reach the server as a real
+      // number, or the server would reject (or mis-store) the order line.
+      const response = await apiClient.post(
+        "/placeOrder",
+        {
+          dictParameter: basketData.map((item) => {
+            const retailDiscount = Number(item.discount || 0);
+            const wholesaleDiscount = getWholesaleDiscount(item);
+            return {
+              ...item,
+              itemId: item.id,
+              rate: Number(item.rate) || 0,
+              quentity: Number(item.quentity) || 0,
+              discount:
+                100 *
+                (1 - (1 - retailDiscount / 100) * (1 - wholesaleDiscount / 100)),
+            };
+          }),
+          paymentMethod: effectivePaymentMethod,
+          paymentCardId:
+            effectivePaymentMethod === "Credit Card" ? selectedCardId : "",
+          customerName: `${firstName.trim()} ${lastName.trim()}`,
+          // Click & Collect has no delivery address; the branch is stored apart.
+          address: isClickCollect ? "" : address,
+          city: isClickCollect ? "" : city,
+          country: isClickCollect ? "" : country,
+          phoneNumber,
+          mobile: phoneNumber,
+          email,
+          long: isClickCollect ? "" : longitude,
+          lat: isClickCollect ? "" : latitude,
+          shippingMethod,
+          collectionStoreId: isClickCollect ? selectedStoreId : "",
+          // Items only: the server adds the delivery charge from SYSTEM_SETTINGS.
+          netTotal: Number(totalAfterDiscount) || 0,
+          shippingFee: Number(orderDeliveryFee) || 0,
+          totalQty: Number(totalQty) || 0,
+          totalAmount: Number(totalAfterDiscount) || 0,
+        },
+        // Without a timeout a silent server leaves the button spinning forever
+        // and the shopper reads that as "nothing happens".
+        { timeout: 30000 },
+      );
 
       if (response.status !== 200) {
         Alert.alert(t("error"), t("placingorderErrorAlert"));
@@ -554,6 +567,19 @@ const Checkout = () => {
         return;
       }
 
+      // Only a response that carries the created order id may show the
+      // confirmation screen: a 200 without one means the server rolled the
+      // order back, and navigating would thank the customer for an order that
+      // does not exist while the basket is wiped.
+      if (!response.data || !response.data.orderId) {
+        console.error(
+          "placeOrder returned no orderId:",
+          JSON.stringify(response.data),
+        );
+        Alert.alert(t("error"), t("placingorderErrorAlert"));
+        return;
+      }
+
       const collectionStoreName = selectedStore
         ? localisedStoreName(selectedStore)
         : "";
@@ -561,11 +587,29 @@ const Checkout = () => {
       // replace: a back gesture must not land on a checkout that was paid.
       router.replace({
         pathname: "/screens/Checkout/ConfirmCheckout",
-        params: { shippingMethod, collectionStoreName },
+        // The server's order id is shown on the confirmation screen so the
+        // customer can quote it and find the order in My Orders.
+        params: { shippingMethod, collectionStoreName, orderId: response.data.orderId },
       });
     } catch (error) {
-      console.error("Error placing order:", error.message);
-      Alert.alert(t("error"), t("placingorderErrorAlert"));
+      console.error(
+        "Error placing order:",
+        error.message,
+        "status:",
+        error.response?.status,
+        "body:",
+        JSON.stringify(error.response?.data),
+      );
+      Alert.alert(
+        t("error"),
+        error.code === "ECONNABORTED"
+          ? t("placingorderTimeout")
+          : error.response?.status
+            ? t("placingorderErrorWithStatus", {
+                status: error.response.status,
+              })
+            : t("placingorderErrorAlert"),
+      );
     } finally {
       setSubmitting(false);
     }

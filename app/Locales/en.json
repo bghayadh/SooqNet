@@ -131,6 +131,8 @@
   "placeOrder":"Place Order",
   "selectPaymetMethodAlert":"Please select a payment method to place the order.",
   "placingorderErrorAlert":"Something went wrong while placing the order.",
+  "placingorderTimeout":"The server did not respond in time. Please check your connection and try again.",
+  "placingorderErrorWithStatus":"Could not place the order (server error {{status}}). Please try again.",
   "deliveryChargeUnavailableTitle":"Delivery Charge Unavailable",
   "deliveryChargeUnavailable":"We could not get the delivery charge. Please check your connection and try again.",
   "shippingMethod":"Shipping Method",
@@ -157,6 +159,7 @@
   "emptyBasket":"Your basket is empty. Add some items before proceeding to checkout.",
 
   "orderConfirmation":"Order Confirmation",
+  "orderNumber":"Order Number",
   "orderRecievedStat":"We've received your order and will begin processing shortly.",
   "thanksStat":" Thanks for shopping with us!",
 

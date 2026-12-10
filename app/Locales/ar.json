@@ -128,6 +128,8 @@
 "placeOrder": "إتمام الطلب",
 "selectPaymetMethodAlert": "يرجى اختيار وسيلة الدفع لإتمام الطلب.",
 "placingorderErrorAlert": "حدث خطأ أثناء إتمام الطلب.",
+"placingorderTimeout": "لم يستجب الخادم في الوقت المناسب. يرجى التحقق من اتصالك والمحاولة مرة أخرى.",
+"placingorderErrorWithStatus": "تعذر إتمام الطلب (خطأ في الخادم {{status}}). يرجى المحاولة مرة أخرى.",
 "deliveryChargeUnavailableTitle": "رسوم التوصيل غير متوفرة",
 "deliveryChargeUnavailable": "تعذر الحصول على رسوم التوصيل. يرجى التحقق من اتصالك والمحاولة مرة أخرى.",
 "shippingMethod": "طريقة الاستلام",
@@ -154,6 +156,7 @@
 "emptyBasket": "سلة التسوق فارغة. أضف بعض المنتجات قبل إتمام الشراء.",
 
 "orderConfirmation": "تأكيد الطلب",
+"orderNumber": "رقم الطلب",
 "orderRecievedStat": "لقد استلمنا طلبك وسنبدأ في معالجته قريبًا.",
 "thanksStat": "شكرًا لتسوقك معنا!",
 

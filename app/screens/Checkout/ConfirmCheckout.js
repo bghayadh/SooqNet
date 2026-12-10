@@ -8,11 +8,13 @@ import BrandHeader from '../../Components/BrandHeader';
 
 const ConfirmCheckout = () => {
   const router = useRouter(); 
-  const { shippingMethod, collectionStoreName } = useLocalSearchParams();
+  const { shippingMethod, collectionStoreName, orderId } = useLocalSearchParams();
   const { t, i18n } = useTranslation(); 
 
   const lang = i18next.language;
   const isRTL = lang === 'ar';
+  // Expo Router can hand a repeated parameter back as an array.
+  const orderNumber = Array.isArray(orderId) ? orderId[0] : orderId;
 
   useEffect(() => {
     const backAction = () => {
@@ -45,6 +47,12 @@ const ConfirmCheckout = () => {
     <View style={styles.container}>
       <BrandHeader variant="auth" />
       <Text style={styles.header}>{t('orderConfirmation')}</Text>
+
+      {orderNumber ? (
+        <Text style={[styles.orderNumber, isRTL && styles.orderNumberRTL]}>
+          {t('orderNumber')}: {orderNumber}
+        </Text>
+      ) : null}
       
       <Text style={styles.message}>
       {t('orderRecievedStat')}
@@ -76,6 +84,18 @@ const styles = StyleSheet.create({
     fontWeight: 'normal',
     color: '#666',
     marginBottom: 24,
+  },
+  orderNumber: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    color: '#00757c',
+    marginBottom: 16,
+    paddingHorizontal: 20,
+  },
+  orderNumberRTL: {
+    textAlign: 'center',
+    writingDirection: 'rtl',
   },
   message: {
     fontSize: 18,
