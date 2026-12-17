@@ -1,8 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
+  Animated,
   BackHandler,
   Linking,
   Modal,
+  PanResponder,
   Pressable,
   StyleSheet,
   Text,
@@ -12,6 +20,7 @@ import {
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { WebView } from "react-native-webview";
+import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import i18next from "i18next";
 import { imageUri, mediaUri } from "../Services/launchAd";
@@ -26,10 +35,27 @@ import { imageUri, mediaUri } from "../Services/launchAd";
  *
  * Closing is in-memory only - navigation inside the app must never re-open it,
  * and the next cold start is decided again from the stored "seen" memory.
+ *
+ * The shopper is always in control of what they are looking at:
+ *   - a video carries its own Pause/Play and Mute/Unmute buttons;
+ *   - the whole card can be dragged aside, so an advert never traps the price
+ *     or the button underneath it.
+ * Both mirror the web popup (`resources/js/ClientMarket/launchAd.js`).
  */
 
 const RATIO = 3 / 4; // portrait default until the artwork is measured
 const SIZE_WIDTH = { small: 0.72, medium: 0.86, large: 0.94, full: 1 };
+
+/** How much of the card must stay on screen, whichever way it is pushed. */
+const KEEP_VISIBLE = 120;
+
+/**
+ * How far a finger may travel before the gesture counts as a DRAG instead of a
+ * tap. Below it the press stays a tap, so the close button, the video controls
+ * and a tap on the creative all still work - the card and its controls share
+ * the same surface.
+ */
+const DRAG_THRESHOLD = 8;
 
 /**
  * The HTML creative may run its own script, but it must never be able to
@@ -80,6 +106,8 @@ export default function LaunchAdModal({ ad, onClose }) {
   const isRTL = i18next.language === "ar";
   const [ratio, setRatio] = useState(RATIO);
   const [countdown, setCountdown] = useState(0);
+  const [isMuted, setIsMuted] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
   const closedRef = useRef(false);
 
   const isFull = ad && ad.sizeMode === "full";
@@ -139,14 +167,200 @@ export default function LaunchAdModal({ ad, onClose }) {
 
   const isVideo = ad && ad.type === "video" && !!videoSource;
   const isHtml = !!(ad && ad.type === "html" && ad.html);
+  /** The campaign wants sound (`Video muted` unchecked in System Settings). */
+  const wantsSound = !!(ad && ad.videoMuted === false);
 
   // expo-video needs a player; it is created only for a video campaign.
   const player = useVideoPlayer(isVideo ? videoSource : null, (instance) => {
     if (!instance) return;
-    instance.muted = ad ? ad.videoMuted : true;
+    /*
+     * Start MUTED, always. A player that carries sound may not start on its own
+     * - there is no user interaction behind a launch screen yet - so asking for
+     * sound at start-up is how a video ends up showing a still first frame and
+     * never playing. The sound is switched on by the `playingChange` listener
+     * below, once playback has actually begun, and the shopper can always do it
+     * with the Unmute button.
+     */
+    instance.muted = true;
     instance.loop = ad ? ad.videoLoop : true;
-    instance.play();
+    if (isVideo) instance.play();
   });
+
+  /*
+   * Keep the two buttons honest: they read the PLAYER, not local guesses, so a
+   * pause from anywhere (end of a non-looping video included) flips them back.
+   * Wrapped in try/catch because an older expo-video build may not expose every
+   * event - the buttons still drive the player directly.
+   */
+  useEffect(() => {
+    if (!player || !isVideo) return undefined;
+    const subscriptions = [];
+    const subscribe = (event, handler) => {
+      try {
+        if (typeof player.addListener === "function") {
+          subscriptions.push(player.addListener(event, handler));
+        }
+      } catch (e) {
+        // ignore: the buttons below are the fallback
+      }
+    };
+
+    subscribe("playingChange", (payload) => {
+      const playing = !!(payload && payload.isPlaying);
+      setIsPlaying(playing);
+      // Sound was asked for and the video is running: turn it on now.
+      if (playing && wantsSound) {
+        try {
+          player.muted = false;
+        } catch (e) {
+          // ignore: the Unmute button remains
+        }
+      }
+    });
+    subscribe("mutedChange", (payload) => {
+      if (payload && typeof payload.muted === "boolean") setIsMuted(payload.muted);
+    });
+
+    setIsPlaying(!!player.playing);
+    setIsMuted(!!player.muted);
+
+    return () => {
+      subscriptions.forEach((sub) => {
+        try {
+          sub.remove();
+        } catch (e) {
+          // ignore
+        }
+      });
+    };
+  }, [player, isVideo, wantsSound]);
+
+  const togglePlay = useCallback(() => {
+    if (!player) return;
+    try {
+      if (player.playing) player.pause();
+      else player.play();
+    } catch (e) {
+      return;
+    }
+    setIsPlaying(!!player.playing);
+  }, [player]);
+
+  const toggleMute = useCallback(() => {
+    if (!player) return;
+    const next = !player.muted;
+    try {
+      player.muted = next;
+      // Turning the sound on should also start the advert: a shopper who taps
+      // Unmute on a paused video means "play it, with sound".
+      if (!next && !player.playing) player.play();
+    } catch (e) {
+      return;
+    }
+    setIsMuted(next);
+    if (!next) setIsPlaying(true);
+  }, [player]);
+
+  /* ------------------------------------------------------------------
+   * Dragging the card
+   *
+   * The whole card is the drag surface; there is no grip to hit. A gesture is
+   * only claimed once it has travelled past DRAG_THRESHOLD, so a tap still
+   * reaches the close button, the video controls and the creative.
+   *
+   * The offset is clamped as a POSITION (the card's own left/top), never as the
+   * gesture delta, so the drag can never accumulate a hidden offset - the same
+   * rule the web popup follows.
+   * ------------------------------------------------------------------ */
+  const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  /** The offset the card is committed to right now (always already clamped). */
+  const offsetRef = useRef({ x: 0, y: 0 });
+  /**
+   * The offset the CURRENT gesture started from, and the value it has reached.
+   * A gesture's dx/dy are cumulative from where the finger went down, so the
+   * move must always be computed from the base, never from the live value -
+   * adding a cumulative delta to an already-updated offset counts it twice.
+   */
+  const baseRef = useRef({ x: 0, y: 0 });
+  const liveRef = useRef({ x: 0, y: 0 });
+  const sizeRef = useRef({ width: 0, height: 0 });
+
+  const clampOffset = useCallback(
+    (point) => {
+      const cardW = sizeRef.current.width;
+      const cardH = sizeRef.current.height;
+      if (!cardW || !cardH) return point;
+
+      const keepX = Math.min(KEEP_VISIBLE, cardW / 2);
+      // The card is centred by the backdrop's flexbox, so its untransformed box
+      // starts here; the offset is then derived from a CLAMPED position.
+      const baseLeft = (width - cardW) / 2;
+      const baseTop = (height - cardH) / 2;
+      const minLeft = Math.min(keepX - cardW, width - keepX);
+      const minTop = Math.min(0, height - cardH);
+
+      const left = Math.min(Math.max(baseLeft + point.x, minLeft), Math.max(minLeft, width - keepX));
+      const top = Math.min(Math.max(baseTop + point.y, minTop), Math.max(minTop, height - cardH));
+      return { x: left - baseLeft, y: top - baseTop };
+    },
+    [width, height],
+  );
+
+  const settle = useCallback(() => {
+    const clamped = clampOffset(offsetRef.current);
+    offsetRef.current = clamped;
+    liveRef.current = clamped;
+    pan.setValue(clamped);
+  }, [clampOffset, pan]);
+
+  const onCardLayout = useCallback(
+    (event) => {
+      const { width: w, height: h } = event.nativeEvent.layout;
+      sizeRef.current = { width: w, height: h };
+      settle();
+    },
+    [settle],
+  );
+
+  // A rotation or a split-screen resize must not leave the card hanging off.
+  useEffect(() => {
+    settle();
+  }, [settle]);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        // A tap belongs to the buttons; the card only claims a moving gesture.
+        onStartShouldSetPanResponder: () => false,
+        onStartShouldSetPanResponderCapture: () => false,
+        onMoveShouldSetPanResponder: (event, gesture) =>
+          Math.abs(gesture.dx) > DRAG_THRESHOLD || Math.abs(gesture.dy) > DRAG_THRESHOLD,
+        onPanResponderGrant: () => {
+          baseRef.current = offsetRef.current;
+          liveRef.current = offsetRef.current;
+        },
+        onPanResponderMove: (event, gesture) => {
+          // Clamped live, exactly like the web popup, so the card never leaves
+          // the screen even for a moment.
+          const next = clampOffset({
+            x: baseRef.current.x + gesture.dx,
+            y: baseRef.current.y + gesture.dy,
+          });
+          liveRef.current = next;
+          pan.setValue(next);
+        },
+        onPanResponderRelease: () => {
+          offsetRef.current = liveRef.current;
+          settle();
+        },
+        onPanResponderTerminate: () => {
+          offsetRef.current = liveRef.current;
+          settle();
+        },
+        onPanResponderTerminationRequest: () => true,
+      }),
+    [clampOffset, pan, settle],
+  );
 
   if (!ad) return null;
 
@@ -170,77 +384,119 @@ export default function LaunchAdModal({ ad, onClose }) {
         style={[styles.backdrop, { backgroundColor: hexToRgba(ad.backdropColor, backdropAlpha) }]}
         onPress={ad.closeOnBackdrop ? close : undefined}
       >
-        {/* Swallows taps that land on the card so they never close it. */}
-        <Pressable
-          style={[
-            styles.card,
-            {
-              width: cardWidth,
-              maxHeight: maxCardHeight,
-              borderRadius: isFull ? 0 : 16,
-              opacity: cardOpacity,
-            },
-          ]}
-          onPress={() => {}}
+        {/*
+          The transform lives on this wrapper, so the card keeps sizing itself
+          from `cardWidth` exactly as before.
+        */}
+        <Animated.View
+          style={{ transform: pan.getTranslateTransform() }}
+          {...panResponder.panHandlers}
         >
-          {isHtml ? (
-            <WebView
-              originWhitelist={["*"]}
-              source={{ html: ad.html }}
-              style={{ width: "100%", height: htmlHeight, backgroundColor: "#fff" }}
-              javaScriptEnabled
-              domStorageEnabled={false}
-              allowFileAccess={false}
-              allowFileAccessFromFileURLs={false}
-              allowUniversalAccessFromFileURLs={false}
-              setSupportMultipleWindows={false}
-              // Only the document itself may load inside the frame. A link the
-              // shopper taps opens in the phone's browser, exactly like the
-              // web's user-activated top navigation.
-              onShouldStartLoadWithRequest={handleFrameNavigation}
-            />
-          ) : isVideo ? (
-            <VideoView
-              player={player}
-              style={{ width: "100%", height: height * 0.6 }}
-              contentFit="contain"
-              nativeControls={false}
-              allowsFullscreen={false}
-            />
-          ) : imageSource ? (
-            <Image
-              source={{ uri: imageSource }}
-              style={[{ width: "100%", aspectRatio: ratio }, isFull && { maxHeight: height }]}
-              contentFit="contain"
-              onLoad={({ source }) => {
-                if (source && source.width && source.height) {
-                  setRatio(source.width / source.height);
-                }
-              }}
-            />
-          ) : (
-            // No usable creative: show nothing rather than an empty white card.
-            <View style={{ height: 1 }} />
-          )}
+          {/* Swallows taps that land on the card so they never close it. */}
+          <Pressable
+            style={[
+              styles.card,
+              {
+                width: cardWidth,
+                maxHeight: maxCardHeight,
+                borderRadius: isFull ? 0 : 16,
+                opacity: cardOpacity,
+              },
+            ]}
+            onPress={() => {}}
+            onLayout={onCardLayout}
+          >
+            {isHtml ? (
+              <WebView
+                originWhitelist={["*"]}
+                source={{ html: ad.html }}
+                style={{ width: "100%", height: htmlHeight, backgroundColor: "#fff" }}
+                javaScriptEnabled
+                domStorageEnabled={false}
+                allowFileAccess={false}
+                allowFileAccessFromFileURLs={false}
+                allowUniversalAccessFromFileURLs={false}
+                setSupportMultipleWindows={false}
+                // Only the document itself may load inside the frame. A link the
+                // shopper taps opens in the phone's browser, exactly like the
+                // web's user-activated top navigation.
+                onShouldStartLoadWithRequest={handleFrameNavigation}
+              />
+            ) : isVideo ? (
+              <VideoView
+                player={player}
+                style={{ width: "100%", height: height * 0.6 }}
+                contentFit="contain"
+                nativeControls={false}
+                allowsFullscreen={false}
+              />
+            ) : imageSource ? (
+              <Image
+                source={{ uri: imageSource }}
+                style={[{ width: "100%", aspectRatio: ratio }, isFull && { maxHeight: height }]}
+                contentFit="contain"
+                onLoad={({ source }) => {
+                  if (source && source.width && source.height) {
+                    setRatio(source.width / source.height);
+                  }
+                }}
+              />
+            ) : (
+              // No usable creative: show nothing rather than an empty white card.
+              <View style={{ height: 1 }} />
+            )}
 
-          {ad.closeButton ? (
-            <Pressable
-              onPress={close}
-              style={[styles.close, isRTL ? { left: 10 } : { right: 10 }]}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-            >
-              <Text style={styles.closeText}>×</Text>
-            </Pressable>
-          ) : null}
+            {/*
+              The video's own controls. A browser or a player refuses to start a
+              video with sound on its own, so Unmute is the shopper's route to
+              the audio, and Pause is how a long advert is stopped.
+            */}
+            {isVideo ? (
+              <View style={[styles.videoBar, isRTL ? { right: 10 } : { left: 10 }]}>
+                <Pressable
+                  onPress={togglePlay}
+                  style={styles.vbtn}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={i18next.t(isPlaying ? "videoPause" : "videoPlay")}
+                >
+                  <Ionicons name={isPlaying ? "pause" : "play"} size={22} color="#fff" />
+                </Pressable>
+                <Pressable
+                  onPress={toggleMute}
+                  style={styles.vbtn}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={i18next.t(isMuted ? "videoUnmute" : "videoMute")}
+                >
+                  <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={22} color="#fff" />
+                </Pressable>
+              </View>
+            ) : null}
 
-          {countdown > 0 ? (
-            <View style={[styles.countdown, isRTL ? { left: 12 } : { right: 12 }]}>
-              <Text style={styles.countdownText}>{countdown}</Text>
-            </View>
-          ) : null}
-        </Pressable>
+            {/* No visible grip on purpose: the whole card is the drag surface,
+                and a second handle is clutter. Dragging is discovered by
+                trying - the card simply follows the finger. */}
+
+            {ad.closeButton ? (
+              <Pressable
+                onPress={close}
+                style={[styles.close, isRTL ? { left: 10 } : { right: 10 }]}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel={i18next.t("close")}
+              >
+                <Text style={styles.closeText}>×</Text>
+              </Pressable>
+            ) : null}
+
+            {countdown > 0 ? (
+              <View style={[styles.countdown, isRTL ? { left: 12 } : { right: 12 }]}>
+                <Text style={styles.countdownText}>{countdown}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
@@ -277,6 +533,21 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 24,
     lineHeight: 26,
+  },
+  /* Pause/Play + Mute/Unmute, on the creative like the web popup's. */
+  videoBar: {
+    position: "absolute",
+    bottom: 10,
+    flexDirection: "row",
+    gap: 8,
+  },
+  vbtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(0,0,0,0.62)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   countdown: {
     position: "absolute",

@@ -248,7 +248,12 @@
   "close":"Close",
   "noOrderDetailsFoundStat":"No order details found.",
   "discount":"Discount",
-  "delivery":"delivery"
+  "delivery":"delivery",
+  "videoPlay":"Play",
+  "videoPause":"Pause",
+  "videoMute":"Mute",
+  "videoUnmute":"Unmute",
+  "dragToMove":"Drag to move"
   
   
 

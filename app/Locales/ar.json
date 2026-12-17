@@ -243,7 +243,12 @@
 "close": "إغلاق",
 "noOrderDetailsFoundStat": "لم يتم العثور على تفاصيل الطلب.",
 "discount": "خصم",
-"delivery": "التوصيل"
+"delivery": "التوصيل",
+"videoPlay": "تشغيل",
+"videoPause": "إيقاف مؤقت",
+"videoMute": "كتم الصوت",
+"videoUnmute": "تشغيل الصوت",
+"dragToMove": "اسحب للتحريك"
 
 
 }
