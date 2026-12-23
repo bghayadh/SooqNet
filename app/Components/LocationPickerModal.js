@@ -28,6 +28,12 @@ import { useTranslation } from "react-i18next";
  * only appears when the shopper presses "use my current location". That is why
  * checkout only needs the saved / picked distinction and not the web's third
  * "suggested by the browser" state.</p>
+ *
+ * <p>With no saved coordinates the sheet opens on the app-wide default location
+ * from System Settings ({@code defaultLatitude} / {@code defaultLongitude},
+ * published by {@code /GetSooqNetAppSettings}) - the same point the web
+ * checkout uses - and only falls back to a built-in region when the admin has
+ * not configured one.</p>
  */
 const DEFAULT_REGION = {
   latitude: 33.8547,
@@ -41,15 +47,43 @@ const parseCoordinate = (value) => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+/**
+ * Builds the region the sheet opens on when the shopper has no saved
+ * coordinates, from the app-wide location returned by
+ * {@code /GetSooqNetAppSettings} (the same SYSTEM_SETTINGS point the web
+ * checkout uses). Returns null when it is not configured, not a number,
+ * out of range, or the 0/0 "not set" marker.
+ */
+const systemDefaultRegion = (latitude, longitude) => {
+  const lat = parseCoordinate(latitude);
+  const lng = parseCoordinate(longitude);
+  if (lat === null || lng === null) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  if (lat === 0 && lng === 0) return null;
+  return {
+    latitude: lat,
+    longitude: lng,
+    latitudeDelta: 0.05,
+    longitudeDelta: 0.05,
+  };
+};
+
 const LocationPickerModal = ({
   visible,
   latitude,
   longitude,
+  defaultLatitude,
+  defaultLongitude,
   onClose,
   onPick,
 }) => {
   const { t, i18n } = useTranslation();
   const isRTL = i18n.language === "ar";
+
+  // Where the sheet opens when there is no saved pin: the configured system
+  // location, else the built-in fallback.
+  const fallbackRegion =
+    systemDefaultRegion(defaultLatitude, defaultLongitude) || DEFAULT_REGION;
 
   const mapRef = useRef(null);
   // Only re-seed the pin when the sheet is actually (re)opened, never while the
@@ -57,7 +91,7 @@ const LocationPickerModal = ({
   const wasVisible = useRef(false);
 
   const [pin, setPin] = useState(null);
-  const [region, setRegion] = useState(DEFAULT_REGION);
+  const [region, setRegion] = useState(fallbackRegion);
   const [mapReady, setMapReady] = useState(false);
   const [locating, setLocating] = useState(false);
 
@@ -76,12 +110,13 @@ const LocationPickerModal = ({
       } else {
         // Nothing saved yet: never drop a pin at 0,0 (that is off the coast of
         // Africa and the shopper would then be charged for a delivery there).
+        // Open on the configured system location instead of a hard-coded point.
         setPin(null);
-        setRegion(DEFAULT_REGION);
+        setRegion(fallbackRegion);
       }
     }
     wasVisible.current = visible;
-  }, [visible, latitude, longitude]);
+  }, [visible, latitude, longitude, fallbackRegion]);
 
   // `initialRegion` is only read once by the native map, so an already saved
   // address has to be centred explicitly every time the sheet opens. `region`
@@ -161,7 +196,7 @@ const LocationPickerModal = ({
         <MapView
           ref={mapRef}
           style={styles.map}
-          initialRegion={DEFAULT_REGION}
+          initialRegion={fallbackRegion}
           onMapReady={() => setMapReady(true)}
           onPress={handleMapPress}
           showsUserLocation={false}

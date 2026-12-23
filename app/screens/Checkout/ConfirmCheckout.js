@@ -5,10 +5,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage'; // Import 
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
 import BrandHeader from '../../Components/BrandHeader';
+import { formatMoney } from '../../Services/appSettings';
 
 const ConfirmCheckout = () => {
   const router = useRouter(); 
-  const { shippingMethod, collectionStoreName, orderId } = useLocalSearchParams();
+  const { shippingMethod, collectionStoreName, orderId, deliveryCharge, totalAmount, currency } = useLocalSearchParams();
   const { t, i18n } = useTranslation(); 
 
   const lang = i18next.language;
@@ -65,6 +66,16 @@ const ConfirmCheckout = () => {
       {shippingMethod === 'click_collect' && collectionStoreName ? (
         <Text style={styles.collectionMessage}>
           {t('collectionMessage', { store: collectionStoreName })}
+        </Text>
+      ) : null}
+      {deliveryCharge !== undefined && deliveryCharge !== '' ? (
+        <Text style={styles.collectionMessage}>
+          {t('shippingFee')}: {formatMoney(deliveryCharge, currency)}
+        </Text>
+      ) : null}
+      {totalAmount !== undefined && totalAmount !== '' ? (
+        <Text style={styles.collectionMessage}>
+          {t('total')}: {formatMoney(totalAmount, currency)}
         </Text>
       ) : null}
     </View>

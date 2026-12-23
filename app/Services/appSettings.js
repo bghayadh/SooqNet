@@ -22,8 +22,16 @@ const STORAGE_KEY = "appSettings";
 let cachedSettings = null;
 
 function normalize(data) {
+  const legacyRate = Number(data && data.flatRateDelivery) || 0;
   return {
-    flatRateDelivery: Number(data && data.flatRateDelivery) || 0,
+    flatRateDelivery: legacyRate,
+    merchantCustomer: Boolean(data && data.merchantCustomer),
+    merchantFlatRateDelivery: data?.merchantFlatRateDelivery == null ? legacyRate : Number(data.merchantFlatRateDelivery) || 0,
+    merchantZeroDeliveryAbove: Boolean(data && data.merchantZeroDeliveryAbove),
+    merchantZeroDeliveryAmount: Number(data && data.merchantZeroDeliveryAmount) || 0,
+    endCustomerFlatRateDelivery: data?.endCustomerFlatRateDelivery == null ? legacyRate : Number(data.endCustomerFlatRateDelivery) || 0,
+    endCustomerZeroDeliveryAbove: Boolean(data && data.endCustomerZeroDeliveryAbove),
+    endCustomerZeroDeliveryAmount: Number(data && data.endCustomerZeroDeliveryAmount) || 0,
     currency: String((data && data.currency) || "").trim(),
     systemLanguage: (data && data.systemLanguage) === "ar" ? "ar" : "en",
     clickAndCollectEnabled: Boolean(data && data.clickAndCollectEnabled),
@@ -41,7 +49,22 @@ function normalize(data) {
     brandIcon: String((data && data.brandIcon) || "").trim(),
     brandIconEnabled: Boolean(data && data.brandIconEnabled),
     relativePath: String((data && data.relativePath) || "0").trim(),
+    // App-wide default map location (GENERAL tab of System Settings). The
+    // checkout location picker opens here when the shopper has no saved
+    // coordinates. Blank = not configured.
+    systemLatitude: String((data && data.systemLatitude) || "").trim(),
+    systemLongitude: String((data && data.systemLongitude) || "").trim(),
   };
+}
+
+/** Display the same delivery policy the server applies at checkout. */
+export function deliveryChargeFor(settings, shippingMethod, itemsNet) {
+  if (!settings || shippingMethod === "click_collect") return 0;
+  const merchant = settings.merchantCustomer;
+  const rate = merchant ? settings.merchantFlatRateDelivery : settings.endCustomerFlatRateDelivery;
+  const enabled = merchant ? settings.merchantZeroDeliveryAbove : settings.endCustomerZeroDeliveryAbove;
+  const threshold = merchant ? settings.merchantZeroDeliveryAmount : settings.endCustomerZeroDeliveryAmount;
+  return enabled && Math.round(itemsNet * 100) > Math.round(threshold * 100) ? 0 : Math.max(0, rate || 0);
 }
 
 /**

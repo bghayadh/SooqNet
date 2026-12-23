@@ -19,6 +19,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useKeyboardVisible } from "../../Components/KeyboardScreen"; // adjust the path
 import LanguagePickerModal from "../../Components/LanguagePickerModal";
 import BrandHeader from "../../Components/BrandHeader";
+import { Ionicons } from "@expo/vector-icons";
 import {
   applyAppLanguage,
   languageName,
@@ -31,6 +32,7 @@ const LoginScreen = () => {
   const insets = useSafeAreaInsets();
   const [loginIdentifier, setLoginIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [languagePickerVisible, setLanguagePickerVisible] = useState(false);
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -154,14 +156,30 @@ const LoginScreen = () => {
             onChangeText={setLoginIdentifier}
             autoCapitalize="none"
           />
-          <TextInput
-            style={styles.input}
-            placeholder={t("password")}
-            placeholderTextColor="#ccc"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-          />
+          <View
+            style={[
+              styles.passwordRow,
+              {
+                flexDirection: i18next.language === "ar" ? "row-reverse" : "row",
+              },
+            ]}
+          >
+            <TextInput
+              style={styles.passwordInput}
+              placeholder={t("password")}
+              placeholderTextColor="#ccc"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+            />
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+              <Ionicons
+                name={showPassword ? "eye-off" : "eye"}
+                size={24}
+                color="#777"
+              />
+            </TouchableOpacity>
+          </View>
           <Button title={t("login")} onPress={handleLogin} />
         </View>
 
@@ -243,6 +261,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 15,
     backgroundColor: "#f9f9f9",
+  },
+  passwordRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 5,
+    paddingHorizontal: 10,
+    marginBottom: 15,
+    backgroundColor: "#f9f9f9",
+  },
+  passwordInput: {
+    flex: 1,
+    paddingVertical: 10,
+    fontSize: 16,
   },
   button: {
     backgroundColor: "#007bff",

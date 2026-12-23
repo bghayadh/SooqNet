@@ -9,11 +9,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { applyAppLanguage, rememberProfileLanguage } from '../../Services/appLanguage';
 import BrandHeader from '../../Components/BrandHeader';
+import { Ionicons } from "@expo/vector-icons";
 
 
 const CheckoutLogin = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
   const { t, i18n } = useTranslation(); 
 
@@ -108,13 +110,18 @@ const CheckoutLogin = () => {
         keyboardType="email-address"
       />
 
-      <TextInput
-        style={styles.input}
-        placeholder={t('password')}
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-      />
+      <View style={[styles.passwordRow, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
+        <TextInput
+          style={styles.passwordInput}
+          placeholder={t('password')}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!showPassword}
+        />
+        <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+          <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={24} color="#777" />
+        </TouchableOpacity>
+      </View>
 
       <TouchableOpacity style={styles.button} onPress={handleLogin}>
         <Text style={styles.buttonText}>{t('loginn')}</Text>
@@ -161,6 +168,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ccc',
     marginBottom:20,
+  },
+  passwordRow: {
+    width: '100%',
+    height: 50,
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#ccc',
+    paddingHorizontal: 15,
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  passwordInput: {
+    flex: 1,
+    height: 50,
+    fontSize: 16,
   },
   button: {
     width: '100%',

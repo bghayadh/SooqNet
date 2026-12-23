@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useRef, useCallback } from "react";
 import {
   VirtualizedList,
   StyleSheet,
@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
 import apiClient from "../Services/apiClient";
@@ -43,22 +43,62 @@ const Basket = () => {
     return Number(tier?.discountPercent || 0);
   };
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const storedCartData = await AsyncStorage.getItem("cartData");
-        if (storedCartData) {
-          setBasketData(JSON.parse(storedCartData));
-        }
-      } catch (error) {
-        console.error("Error fetching data:", error.message);
-      } finally {
-        setLoading(false);
-      }
-    };
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const fetchData = async () => {
+        setLoading(true);
+        try {
+          const storedCartData = await AsyncStorage.getItem("cartData");
+          if (storedCartData) {
+            const cart = JSON.parse(storedCartData);
+            if (!Array.isArray(cart)) {
+              if (active) setBasketData([]);
+              return;
+            }
+            if (active) setBasketData(cart);
 
-    fetchData();
-  }, []);
+            // cartData survives sign-out and account changes. Re-read the viewer's
+            // current rate and tier policy from the API whenever the basket opens.
+            const refreshed = await Promise.all(cart.map(async (item) => {
+              try {
+                const response = await apiClient.get("/GetItemDetails", {
+                  params: { itemId: item.id },
+                });
+                const row = response.data?.itemDescList?.[0];
+                if (!row) return { ...item, rate: 0, discount: 0, wholesaleTiers: [] };
+                return {
+                  ...item,
+                  rate: Number(row[2] || 0),
+                  discount: Number(row[3] || 0),
+                  wholesaleTiers: Array.isArray(response.data?.wholesaleTiers)
+                    ? response.data.wholesaleTiers
+                    : [],
+                  minOrderQty: Math.max(1, parseInt(row[12], 10) || getMinOrderQty(item)),
+                };
+              } catch (priceError) {
+                if (priceError?.isAuthError) throw priceError;
+                console.warn("Could not refresh basket price for", item.itemCode);
+                return item;
+              }
+            }));
+            if (!active) return;
+            await AsyncStorage.setItem("cartData", JSON.stringify(refreshed));
+            setBasketData(refreshed);
+          } else if (active) {
+            setBasketData([]);
+          }
+        } catch (error) {
+          console.error("Error fetching data:", error.message);
+        } finally {
+          if (active) setLoading(false);
+        }
+      };
+
+      fetchData();
+      return () => { active = false; };
+    }, []),
+  );
 
   // Function to update the quantity of an item
   const updateQuantity = async (ID, increment) => {

@@ -15,6 +15,7 @@ const CreateAccount = () => {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
   const [isDropdownVisible, setDropdownVisible] = useState(false);
@@ -156,7 +157,10 @@ const CreateAccount = () => {
         <View style={styles.inputWrapper}>
           <Text style={styles.label}> {t('password')} *</Text>
           <View style={[styles.inputContainer,{ flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
-            <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder= {t('password')} secureTextEntry />
+            <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder= {t('password')} secureTextEntry={!showPassword} />
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+              <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={24} color="#777" />
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -291,8 +295,11 @@ const CreateAccount = () => {
             style={styles.inputWithIcon}
             value={password}
             onChangeText={setPassword}
-            placeholder={t('password')}  secureTextEntry
+            placeholder={t('password')}  secureTextEntry={!showPassword}
           />
+          <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+            <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={24} color="#777" />
+          </TouchableOpacity>
         </View>
         <Text style={styles.hint}>{t('passwordRule')}</Text>
         </View>

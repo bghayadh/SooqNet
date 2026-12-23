@@ -19,7 +19,7 @@ import i18next from "i18next";
 import { useTranslation } from "react-i18next";
 
 import apiClient, { isAuthError } from "../../Services/apiClient";
-import { formatMoney, getAppSettings } from "../../Services/appSettings";
+import { deliveryChargeFor, formatMoney, getAppSettings } from "../../Services/appSettings";
 import LocationPickerModal from "../../Components/LocationPickerModal";
 
 /**
@@ -236,18 +236,14 @@ const Checkout = () => {
       const discountPrice = getDiscountedPrice(item);
       totalBeforeDiscount += item.rate * item.quentity;
       totalDiscount += (item.rate - discountPrice) * item.quentity;
-      totalAfterDiscount += discountPrice * item.quentity;
+      totalAfterDiscount += Math.round(discountPrice * Number(item.quentity) * 100) / 100;
       // Number(): a quantity stored as a string by an older build must not turn
       // the total into a string ("0" + 2 === "02").
       totalQty += Number(item.quentity) || 0;
     });
 
     // Click & Collect is always free; Home Delivery uses the configured rate.
-    const deliveryFee = isClickCollect
-      ? 0
-      : appSettings
-        ? appSettings.flatRateDelivery
-        : 0;
+    const deliveryFee = deliveryChargeFor(appSettings, shippingMethod, totalAfterDiscount);
     const currency = appSettings ? appSettings.currency : "";
     const totalNetAmount = totalAfterDiscount + deliveryFee;
 
@@ -492,10 +488,6 @@ const Checkout = () => {
       return;
     }
 
-    // The mobile server recomputes the charge from SYSTEM_SETTINGS, but the fee
-    // we send must still match the settings used for this order.
-    const orderDeliveryFee = isClickCollect ? 0 : settings.flatRateDelivery;
-
     setSubmitting(true);
     try {
       // Every quantity, price and total is normalised to a number here: a value
@@ -534,7 +526,6 @@ const Checkout = () => {
           collectionStoreId: isClickCollect ? selectedStoreId : "",
           // Items only: the server adds the delivery charge from SYSTEM_SETTINGS.
           netTotal: Number(totalAfterDiscount) || 0,
-          shippingFee: Number(orderDeliveryFee) || 0,
           totalQty: Number(totalQty) || 0,
           totalAmount: Number(totalAfterDiscount) || 0,
         },
@@ -589,7 +580,11 @@ const Checkout = () => {
         pathname: "/screens/Checkout/ConfirmCheckout",
         // The server's order id is shown on the confirmation screen so the
         // customer can quote it and find the order in My Orders.
-        params: { shippingMethod, collectionStoreName, orderId: response.data.orderId },
+        params: {
+          shippingMethod, collectionStoreName, orderId: response.data.orderId,
+          deliveryCharge: String(response.data.deliveryCharge ?? ""),
+          totalAmount: String(response.data.totalAmount ?? ""), currency: settings.currency || "",
+        },
       });
     } catch (error) {
       console.error(
@@ -965,6 +960,8 @@ const Checkout = () => {
         visible={mapVisible}
         latitude={latitude}
         longitude={longitude}
+        defaultLatitude={appSettings ? appSettings.systemLatitude : ""}
+        defaultLongitude={appSettings ? appSettings.systemLongitude : ""}
         onClose={() => setMapVisible(false)}
         onPick={(lat, lng) => {
           setLatitude(lat);

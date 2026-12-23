@@ -18,6 +18,7 @@ const ChangePassword = () => {
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showOldPassword, setShowOldPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false); 
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const router = useRouter();
@@ -108,8 +109,11 @@ const ChangePassword = () => {
     >
       <BrandHeader variant="auth" />
       <Text style={styles.title}>{t('changePassword')}</Text>
-      <View style={styles.inputContainer}>
-        <TextInput style={styles.input} placeholder={t('oldPassword')} secureTextEntry value={oldPassword} onChangeText={setOldPassword} />
+      <View style={[styles.inputContainer,{ flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
+        <TextInput style={styles.input} placeholder={t('oldPassword')} secureTextEntry={!showOldPassword} value={oldPassword} onChangeText={setOldPassword} />
+        <TouchableOpacity onPress={() => setShowOldPassword(!showOldPassword)}>
+          <Ionicons name={showOldPassword ? 'eye-off' : 'eye'} size={24} color="#777" />
+        </TouchableOpacity>
       </View>
       <View style={[styles.inputContainer,{ flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
         <TextInput style={styles.input} placeholder={t('newPassword')} secureTextEntry={!showNewPassword} value={newPassword} onChangeText={setNewPassword}  />
