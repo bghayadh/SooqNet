@@ -4,7 +4,11 @@ import axios from 'axios';
 import { ipAddress, port, url } from '@env';
 import CategoryList from './CategoryList';
 import ItemList from './ItemList';
-import { searchChildRows } from '../../Services/searchFacets';
+import {
+  SEARCH_ALL_CODE,
+  SEARCH_BACK_CODE,
+  searchBarRows,
+} from '../../Services/searchFacets';
 
 /** Joins a base folder and a relative sub-path with exactly one slash. */
 const joinBase = (base, sub) => {
@@ -86,11 +90,15 @@ const SearchOrigin = ({ searchKey, catImagesPath, onCategoryPress }) => {
     <View style={styles.container}>
       <View>
         <CategoryList
-          data={searchChildRows('')}
+          data={searchBarRows('')}
           catImagesPath={catImages}
-          onCategoryPress={onCategoryPress}
-          lastCatLevel={false}
-          selectedId={undefined}
+          onCategoryPress={(code, title, arabicTitle) => {
+            // "All" is already the active origin view; only real categories drill in.
+            if (code === SEARCH_ALL_CODE || code === SEARCH_BACK_CODE) return;
+            onCategoryPress(code, title, arabicTitle);
+          }}
+          lastCatLevel
+          selectedId={SEARCH_ALL_CODE}
           showHome={false}
           isRootList={false}
           onHomePress={() => {}}

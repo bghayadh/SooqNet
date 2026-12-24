@@ -20,7 +20,15 @@ import ItemSearch from "./ItemSearch";
 import ItemFilter from "./ItemFilter";
 import CategoryPath from "./CategoryPath";
 import SearchOrigin from "./SearchOrigin";
-import { searchChildRows, searchChainTitles, searchChildren, searchSelfRow } from "../../Services/searchFacets";
+import {
+  SEARCH_ALL_CODE,
+  SEARCH_BACK_CODE,
+  clearSearchFacets,
+  searchBarRows,
+  searchChainTitles,
+  searchChildren,
+  searchNode,
+} from "../../Services/searchFacets";
 import { ipAddress, port, webAppPath, url } from "@env";
 import i18next from "i18next";
 import KeyboardScreen from "../../Components/KeyboardScreen";
@@ -50,7 +58,24 @@ function ItemView() {
   const [reloadNonce, setReloadNonce] = useState(0);
   const [showFlatList, setShowFlatList] = useState(true);
   const [searchResults, setSearchResults] = useState([]);
-  const [searchText, setSearchText] = useState(searchKey);
+  const [searchText, setSearchText] = useState(searchKey || "");
+  // The query used by the item requests. It only changes when a search is
+  // submitted (not on every keystroke), and is kept in sync with route searches.
+  const [appliedSearchKey, setAppliedSearchKey] = useState(
+    initialSource === "search" ? searchKey || "" : "",
+  );
+  // Horizontal search category bar state (mobile twin of SooqWeb's
+  // showSearchBar / __searchSelected): selected node code and which node's
+  // children are currently displayed in the bar.
+  const [searchSelected, setSearchSelected] = useState(
+    initialSource === "search" ? catCode || "" : "",
+  );
+  const [searchBarParent, setSearchBarParent] = useState(() => {
+    if (initialSource !== "search" || !catCode) return "";
+    if (searchChildren(catCode).length > 0) return catCode;
+    const node = searchNode(catCode);
+    return node && node.parent ? node.parent : "";
+  });
   const savedFullCatCode = useRef(
     source === "search" && routeSavedFullCatCode
       ? routeSavedFullCatCode
@@ -218,6 +243,7 @@ function ItemView() {
 
   useEffect(() => {
     const fetchData = async () => {
+      if (!showFlatList) return; // search origin owns its own /AllCatOptions request
       if (!fullCatCode) return; // Prevent fetch if no category code
 
       try {
@@ -229,7 +255,11 @@ function ItemView() {
         pendingRootResponse.current = null;
         if (!data) {
           const response = await axios.get(url + "/SooqNetGetCatItem", {
-            params: { catID: fullCatCode, source, searchKey },
+            params: {
+              catID: fullCatCode,
+              source,
+              searchKey: source === "search" ? appliedSearchKey : searchKey,
+            },
           });
           data = response?.data;
         }
@@ -248,25 +278,75 @@ function ItemView() {
     };
 
     fetchData();
-  }, [fullCatCode, source, searchKey, reloadNonce]);
+  }, [fullCatCode, source, appliedSearchKey, searchKey, reloadNonce, showFlatList]);
 
-  // Function to handle category selection
-  const handleCategoryPress = (newCatCode, newCatTitle, newArabicCatTitle) => {
+  const resetFilters = () => {
     setSelectedSort(null);
     setSelectedSizes([]);
     setSelectedColors([]);
     priceRangeCustomized.current = false;
     setSelectedPriceRange([0, 0]);
+  };
+
+  // Show the search origin: All results + the root category bar with "All"
+  // selected (SearchOrigin fetches /AllCatOptions itself).
+  const showSearchOrigin = () => {
+    resetViewState();
+    setSearchSelected("");
+    setSearchBarParent("");
+    setShowFlatList(false);
+    setLoading(false);
+  };
+
+  // Select a facet node (full path code) in search mode, mirroring SooqWeb's
+  // selectSearchNode + showSearchBar:
+  //   - a node with children moves the bar one level down to its children;
+  //   - a leaf keeps the parent's row and highlights the leaf.
+  const selectSearchNode = (newCode, { fromRoot = false } = {}) => {
+    const chain = searchChainTitles(newCode);
+    const hasChildren = searchChildren(newCode).length > 0;
+    resetFilters();
+    setFullCatCode(newCode);
+    setFullCatTitles(chain.title || "");
+    setFullArabicCatTitles(chain.arabicTitle || "");
+    setSearchSelected(newCode);
+    if (hasChildren) {
+      setSearchBarParent(newCode);
+    } else if (fromRoot) {
+      setSearchBarParent("");
+    }
+    setShowFlatList(true);
+  };
+
+  // Clicks on the search category bar rows (All / back / real category).
+  const handleSearchRowPress = (newCatCode, newCatTitle, newArabicCatTitle) => {
+    if (newCatCode === SEARCH_ALL_CODE) {
+      showSearchOrigin();
+      return;
+    }
+    if (newCatCode === SEARCH_BACK_CODE) {
+      const parentNode = searchNode(searchBarParent);
+      const backTo = parentNode && parentNode.parent ? parentNode.parent : "";
+      if (!backTo) {
+        showSearchOrigin();
+        return;
+      }
+      selectSearchNode(backTo);
+      return;
+    }
+    selectSearchNode(newCatCode);
+  };
+
+  // Function to handle category selection
+  const handleCategoryPress = (newCatCode, newCatTitle, newArabicCatTitle) => {
+    resetFilters();
 
     // Search rows carry the FULL path code (e.g. "MEN-SBP"), not a single
     // segment, so they must be assigned directly - appending would produce a
     // doubled code like "MEN-MEN-SBP" and an empty result. The title chain for
     // the path bar is rebuilt from the facet store.
     if (source === "search") {
-      const chain = searchChainTitles(newCatCode);
-      setFullCatCode(newCatCode);
-      setFullCatTitles(chain.title || newCatTitle || "");
-      setFullArabicCatTitles(chain.arabicTitle || newArabicCatTitle || "");
+      handleSearchRowPress(newCatCode, newCatTitle, newArabicCatTitle);
       return;
     }
 
@@ -358,19 +438,29 @@ function ItemView() {
    * market's "All" reset. No request: the row comes from the store.
    */
   const handleSearchHome = () => {
-    setSelectedSort(null);
-    setSelectedSizes([]);
-    setSelectedColors([]);
-    resetViewState();
-    setShowFlatList(false); // origin (C1) search row
+    resetFilters();
+    showSearchOrigin();
   };
 
   const handlePathPress = (newCatCode, newCatTitle, newArabicCatTitle) => {
     priceRangeCustomized.current = false;
     setSelectedPriceRange([0, 0]);
+    if (source === "search") {
+      const chain = searchChainTitles(newCatCode);
+      const node = searchNode(newCatCode);
+      setSearchSelected(newCatCode);
+      if (searchChildren(newCatCode).length > 0) {
+        setSearchBarParent(newCatCode);
+      } else {
+        setSearchBarParent(node && node.parent ? node.parent : "");
+      }
+      setFullCatTitles(chain.title || newCatTitle || "");
+      setFullArabicCatTitles(chain.arabicTitle || newArabicCatTitle || "");
+    } else {
+      setFullCatTitles(newCatTitle);
+      setFullArabicCatTitles(newArabicCatTitle);
+    }
     setFullCatCode(newCatCode); // This updates the fullCatCode, triggering a re-fetch of data
-    setFullCatTitles(newCatTitle);
-    setFullArabicCatTitles(newArabicCatTitle);
   };
 
   // BackHandler to manage back button behavior
@@ -393,7 +483,7 @@ function ItemView() {
 
       const codes = fullCatCode.split("-");
       const titles = fullCatTitles.split("-");
-      const arabictitles = fullArabicCatTitles.split("-");
+      const arabictitles = fullArabicCatTitles?.split("-") || [];
 
       if (codes.length > 1) {
         const updatedCatTitle = titles.slice(0, -1).join("-"); // Remove the last category Title
@@ -403,6 +493,17 @@ function ItemView() {
         setFullArabicCatTitles(updatedArabicCatTitle);
 
         const updatedCatCode = codes.slice(0, -1).join("-"); // Remove the last category code
+        if (source === "search") {
+          setSearchSelected(updatedCatCode);
+          const node = searchNode(updatedCatCode);
+          setSearchBarParent(
+            searchChildren(updatedCatCode).length > 0
+              ? updatedCatCode
+              : node && node.parent
+                ? node.parent
+                : "",
+          );
+        }
         setFullCatCode(updatedCatCode);
         return true;
       } else {
@@ -411,6 +512,8 @@ function ItemView() {
           // The row and its counters come from the facet store (populated by
           // ItemSearch), so there is nothing to re-fetch and nothing to re-stamp.
           console.log("Backhandler, the source is search");
+          setSearchSelected("");
+          setSearchBarParent("");
           setShowFlatList(false);
           setLoading(false);
           return true; // Indicate we handled the back action
@@ -427,7 +530,7 @@ function ItemView() {
       backAction,
     );
     return () => backHandler.remove(); // Clean up the event listener
-  }, [fullCatCode, searchKey, source, showFlatList]);
+  }, [fullCatCode, searchKey, source, showFlatList, searchBarParent]);
 
   const handleSizeChange = (sizes) => {
     setSelectedSizes(sizes);
@@ -482,7 +585,7 @@ function ItemView() {
           colors: colors.join(","),
           price: price.join(","),
           source: source,
-          searchKey: searchKey,
+          searchKey: source === "search" ? appliedSearchKey : searchKey,
         },
       });
       setItemData(response?.data?.category1List || []);
@@ -526,41 +629,63 @@ function ItemView() {
     fetchItems(sortOption, selectedSizes, selectedColors, selectedPriceRange);
   };
 
-  //Update the list of displayed items and toggles the visibility of main flatList before the search
+  // Update the list of displayed items and toggles the visibility of main flatList before the search
   const handleSearchResults = (results, showCategories, sourceType) => {
-    setShowFlatList(showCategories);
     setSearchResults(results);
 
     if (sourceType === "category") {
+      clearSearchFacets();
+      resetFilters();
       setSource("category");
-      setSearchText(() => {
-        return "";
-      });
+      setSearchSelected("");
+      setSearchBarParent("");
+      setAppliedSearchKey("");
+      setSearchText(() => "");
+      setShowFlatList(true);
       setFullCatCode(savedFullCatCode.current);
 
       if (routeOrigin === "home") {
-        router.navigate("/"); // Return to the home route
+        // Return to Home in its normal category-grid state (HomePage watches
+        // this param and drops the old search text/results, like the web page
+        // restoring the category view when the search input is emptied).
+        router.navigate({
+          pathname: "/",
+          params: { clearSearch: String(Date.now()) },
+        });
       }
-    } else {
+      return;
+    }
+
+    // A submitted search: remember where to return on clear, switch the data
+    // source so subsequent drills query search results (not category items), and
+    // show the "All results" origin with the root search bar.
+    if (source !== "search") {
       savedFullCatCode.current = fullCatCode; // Save `fullCatCode` before search
     }
+    resetFilters();
+    setSource("search");
+    setAppliedSearchKey(searchText || searchKey || "");
+    setSearchSelected("");
+    setSearchBarParent("");
+    setShowFlatList(false);
+    setLoading(false);
   };
-  // Search category row: show the children of the current node; when the node
-  // is a LEAF (no children in the result set) keep showing the node itself and
-  // mark it selected - the same "stay on the last level, selected" behaviour as
-  // normal category navigation and the web search.
-  const searchChildrenList = source === "search" ? searchChildren(fullCatCode) : [];
-  const searchIsLeaf = source === "search" && searchChildrenList.length === 0;
+  // Horizontal search category bar (same rules as SooqWeb's mobile bar):
+  // root shows All + C1; a drilled bar shows a back chip + the children of the
+  // current bar level; a leaf keeps the parent row and is highlighted there.
   const rowData = source === "search"
-    ? (searchIsLeaf ? searchSelfRow(fullCatCode) : searchChildRows(fullCatCode))
+    ? searchBarRows(searchBarParent)
     : catData;
   const rowSelectedId = source === "search"
-    ? (searchIsLeaf ? fullCatCode : undefined)
+    ? searchSelected || (searchBarParent ? "" : SEARCH_ALL_CODE)
     : fullCatCode.split("-").pop();
-  const rowLastCatLevel = source === "search" ? searchIsLeaf : lastCatLevel;
+  const rowLastCatLevel = source === "search" ? true : lastCatLevel;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: "white" }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: "white" }]}
+      edges={["top"]}
+    >
       <TouchableWithoutFeedback
         onPress={() => {
           if (searchText === "") {
@@ -596,9 +721,9 @@ function ItemView() {
                 onCategoryPress={handleCategoryPress}
                 lastCatLevel={rowLastCatLevel}
                 selectedId={rowSelectedId}
-                showHome={!isRootList}
-                isRootList={isRootList}
-                onHomePress={source === "search" ? handleSearchHome : handleHomePress}
+                showHome={source === "search" ? false : !isRootList}
+                isRootList={source === "search" ? false : isRootList}
+                onHomePress={handleHomePress}
               />
             </View>
 
@@ -617,13 +742,17 @@ function ItemView() {
                 ]}
                 onLayout={handleCollapseLayout}
               >
-                <CategoryPath
-                  fullCatCode={fullCatCode}
-                  fullCatTitle={fullCatTitles}
-                  fullArabicCatTitle={fullArabicCatTitles}
-                  categories={catData}
-                  onCategoryPress={handlePathPress}
-                />
+                {/* SooqWeb hides the market path bar while a search is active
+                    (path-search-hidden); only the filter bar stays. */}
+                {source === "search" ? null : (
+                  <CategoryPath
+                    fullCatCode={fullCatCode}
+                    fullCatTitle={fullCatTitles}
+                    fullArabicCatTitle={fullArabicCatTitles}
+                    categories={catData}
+                    onCategoryPress={handlePathPress}
+                  />
+                )}
                 <View>
                   <ItemFilter
                     onSortChange={handleSortChange}
@@ -652,14 +781,10 @@ function ItemView() {
           </View>
         ) : (
           <SearchOrigin
-            searchKey={searchText}
+            searchKey={appliedSearchKey}
             catImagesPath={catImagesPath}
-            onCategoryPress={(code, title, arabicTitle) => {
-              const chain = searchChainTitles(code);
-              setFullCatCode(code);
-              setFullCatTitles(chain.title || title || "");
-              setFullArabicCatTitles(chain.arabicTitle || arabicTitle || "");
-              setShowFlatList(true); // open the category browser for the tapped node
+            onCategoryPress={(code) => {
+              selectSearchNode(code, { fromRoot: true }); // open the drilled search bar
             }}
           />
         )}

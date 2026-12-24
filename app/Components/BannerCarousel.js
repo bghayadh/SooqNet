@@ -171,6 +171,12 @@ const BannerCarousel = ({
         autoPlay={autoplay}
         autoPlayInterval={AUTOPLAY_MS}
         scrollAnimationDuration={400}
+        onConfigurePanGesture={(panGesture) => {
+          // Horizontal swipe only: let the vertical category list keep its drags
+          // and activate the carousel after a clear horizontal movement.
+          panGesture.activeOffsetX([-12, 12]);
+          panGesture.failOffsetY([-18, 18]);
+        }}
         onSnapToItem={(snapped) => setIndex(snapped)}
         renderItem={({ item }) => (
           <Pressable

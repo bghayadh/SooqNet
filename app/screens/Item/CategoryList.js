@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import i18next from 'i18next';
@@ -9,7 +9,15 @@ const Category = ({ item,isRTL, onPress, isSelected ,catImagesPath}) => {
     // Search rows append the prefix count at index 6 (see Services/searchFacets);
     // a normal category row has no index 6, so no badge is shown.
     const count = item[6];
-
+    const isAll = item[0] === '__searchAll';
+    const isBack = item[0] === '__searchBack';
+    const label = isAll
+        ? i18next.t('all')
+        : isBack
+            ? (isRTL ? item[5] : item[1]) || i18next.t('all')
+            : isRTL
+                ? item[5] || item[1]
+                : item[1] || item[5];
 
     return (
         <TouchableOpacity
@@ -21,10 +29,22 @@ const Category = ({ item,isRTL, onPress, isSelected ,catImagesPath}) => {
             ]}
         >
             <View style={styles.imageContainer} >
-                <Image
-                    source={{ uri: catImagesPath+ item[2] }}
-                    style={styles.image}
-                />
+                {isAll ? (
+                    <Ionicons name="apps" size={26} color="black" />
+                ) : isBack ? (
+                    <Ionicons
+                        name={isRTL ? 'arrow-forward' : 'arrow-back'}
+                        size={26}
+                        color="black"
+                    />
+                ) : item[2] ? (
+                    <Image
+                        source={{ uri: catImagesPath + item[2] }}
+                        style={styles.image}
+                    />
+                ) : (
+                    <Ionicons name="cube-outline" size={26} color="#777" />
+                )}
             </View>
             <Text
                 numberOfLines={2}
@@ -34,7 +54,7 @@ const Category = ({ item,isRTL, onPress, isSelected ,catImagesPath}) => {
                     isRTL ? styles.titleRtl : styles.titleLtr,
                 ]}
             >
-            {isRTL ? item[5] : item[1]}
+            {label}
             </Text>
             {count !== undefined && count !== null && (
                 <View style={[styles.countBadge, isRTL ? styles.countBadgeRtl : styles.countBadgeLtr]}>
@@ -77,6 +97,26 @@ const HomeCategory = ({ isRTL, onPress }) => (
 const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImagesPath, showHome, isRootList, onHomePress }) => {
     const lang = i18next.language;
     const isRTL = lang === 'ar';
+    const listRef = useRef(null);
+
+    // Same as SooqWeb's mobile category bar: keep the active chip visible by
+    // scrolling it to the centre of the strip whenever the selection/row changes.
+    useEffect(() => {
+        if (!selectedId || !Array.isArray(data) || data.length === 0) return;
+        const activeIndex = data.findIndex(
+            (item) => item && (item[0] === selectedId || item[4] === selectedId)
+        );
+        if (activeIndex < 0) return;
+        const timer = setTimeout(() => {
+            if (!listRef.current) return;
+            listRef.current.scrollToIndex({
+                index: activeIndex,
+                animated: true,
+                viewPosition: 0.5,
+            });
+        }, 60);
+        return () => clearTimeout(timer);
+    }, [selectedId, data]);
 
     const renderCategory = ({ item }) => (
         <Category
@@ -93,9 +133,28 @@ const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImag
     return (
         <View>
             <FlatList
+                ref={listRef}
                 data={data}
                 renderItem={renderCategory}
                 keyExtractor={(item) => item[4].toString()} 
+                onScrollToIndexFailed={(info) => {
+                    // Chips have variable widths and are not laid out initially:
+                    // jump near the index, then retry once the row is measured.
+                    if (!listRef.current) return;
+                    listRef.current.scrollToOffset({
+                        offset: Math.max(0, info.averageItemLength * info.index),
+                        animated: true,
+                    });
+                    setTimeout(() => {
+                        if (listRef.current) {
+                            listRef.current.scrollToIndex({
+                                index: info.index,
+                                animated: true,
+                                viewPosition: 0.5,
+                            });
+                        }
+                    }, 120);
+                }}
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 ListHeaderComponent={

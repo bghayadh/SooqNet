@@ -4,16 +4,11 @@
     "web": {
       "bundler": "metro"
     },
-    "plugins": [
-      "expo-router",
-      "expo-video"
-    ],
+    "plugins": ["expo-router", "expo-video"],
     "android": {
-      "package": "com.almensaah.sooqonline",
+      "package": "com.almensaah.hneinonline",
       "versionCode": 1,
-      "permissions": [
-        "INTERNET"
-      ],
+      "permissions": ["INTERNET"],
       "config": {
         "googleMaps": {
           "apiKey": ""
@@ -24,8 +19,8 @@
         "backgroundColor": "#ffffff"
       }
     },
-    "name": "SooqOnline",
-    "slug": "SooqOnline",
+    "name": "Hnein Online",
+    "slug": "hneinonline",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash-logo.png",
@@ -45,7 +40,7 @@
     },
     "owner": "bghayad",
     "ios": {
-      "bundleIdentifier": "com.almensaah.sooqonline",
+      "bundleIdentifier": "com.almensaah.hneinonline",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }

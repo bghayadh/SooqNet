@@ -11,12 +11,10 @@ import {
   ScrollView,
   View,
   Image,
-  Keyboard,
-  TouchableWithoutFeedback,
   Linking,
 } from "react-native";
 import axios from "axios";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import ItemSearch from "./Item/ItemSearch";
 import SearchOrigin from "./Item/SearchOrigin";
 import { ipAddress, port, webAppPath, url } from "@env";
@@ -61,8 +59,19 @@ const HomePage = () => {
   const [bannerHeightMobile, setBannerHeightMobile] = useState(0);
   const [bannerStretch, setBannerStretch] = useState(false);
   const router = useRouter();
+  const routeParams = useLocalSearchParams();
+  const clearSearchNonce = routeParams?.clearSearch;
   const { t, i18n } = useTranslation(); // Access translation function
   const currentLang = i18next.language;
+
+  // Returned from ItemView after the shopper emptied the search box: go back
+  // to the normal Home category grid instead of leaving the old search view.
+  useEffect(() => {
+    if (!clearSearchNonce) return;
+    setSearchText("");
+    setSearchResults([]);
+    setShowFlatList(true);
+  }, [clearSearchNonce]);
 
   const screenWidth = Dimensions.get("window").width;
   const itemWidth = 100 + 16;
@@ -242,70 +251,61 @@ const HomePage = () => {
   ) : null;
 
   return (
-    <TouchableWithoutFeedback
-      onPress={() => {
-        if (searchText === "") {
-          Keyboard.dismiss(); // Dismiss the keyboard if searchText is empty
-          setShowFlatList(true);
-        }
-      }}
-    >
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <BrandHeader variant="home" />
-        <ItemSearch
-          searchText={searchText}
-          setSearchText={setSearchText}
-          setShowFlatList={setShowFlatList}
-          onSearchResults={handleSearchResults}
-        />
-        <KeyboardScreen>
-          {loading ? (
-            <Text>{t("loadingText")}</Text>
-          ) : showFlatList ? (
-            <FlatList
-              data={adjustedData}
-              renderItem={renderCategory}
-              keyExtractor={(item, index) => index.toString()}
-              numColumns={numColumns}
-              ListHeaderComponent={bannerHeader}
-              keyboardShouldPersistTaps="handled"
-              columnWrapperStyle={{
-                justifyContent: "space-between",
-                paddingHorizontal: 16,
-                flexDirection:
-                  i18next.language === "ar" ? "row-reverse" : "row", // Handle RTL layout
-              }}
-              contentContainerStyle={{
-                flexGrow: 1,
-                // Centred only when there is no banner: the banner must start
-                // right under the search bar, not float in the middle.
-                justifyContent: bannerHeader ? "flex-start" : "center",
-                paddingBottom: 16,
-              }}
-            />
-          ) : (
-            <SearchOrigin
-              searchKey={searchText}
-              catImagesPath={imageBasePath}
-              onCategoryPress={(code, title, arabicTitle) => {
-                router.push({
-                  pathname: "/screens/Item/ItemView",
-                  params: {
-                    catCode: code,
-                    catTitle: title,
-                    arabicCatTitle: arabicTitle,
-                    source: "search",
-                    searchKey: searchText,
-                    routeOrigin: "home",
-                  },
-                });
-              }}
-            />
-          )}
-        </KeyboardScreen>
-        
-      </SafeAreaView>
-    </TouchableWithoutFeedback>
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <BrandHeader variant="home" />
+      <ItemSearch
+        searchText={searchText}
+        setSearchText={setSearchText}
+        setShowFlatList={setShowFlatList}
+        onSearchResults={handleSearchResults}
+      />
+      <KeyboardScreen>
+        {loading ? (
+          <Text>{t("loadingText")}</Text>
+        ) : showFlatList ? (
+          <FlatList
+            data={adjustedData}
+            renderItem={renderCategory}
+            keyExtractor={(item, index) => index.toString()}
+            numColumns={numColumns}
+            ListHeaderComponent={bannerHeader}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            columnWrapperStyle={{
+              justifyContent: "space-between",
+              paddingHorizontal: 16,
+              flexDirection:
+                i18next.language === "ar" ? "row-reverse" : "row", // Handle RTL layout
+            }}
+            contentContainerStyle={{
+              flexGrow: 1,
+              // Centred only when there is no banner: the banner must start
+              // right under the search bar, not float in the middle.
+              justifyContent: bannerHeader ? "flex-start" : "center",
+              paddingBottom: 16,
+            }}
+          />
+        ) : (
+          <SearchOrigin
+            searchKey={searchText}
+            catImagesPath={imageBasePath}
+            onCategoryPress={(code, title, arabicTitle) => {
+              router.push({
+                pathname: "/screens/Item/ItemView",
+                params: {
+                  catCode: code,
+                  catTitle: title,
+                  arabicCatTitle: arabicTitle,
+                  source: "search",
+                  searchKey: searchText,
+                  routeOrigin: "home",
+                },
+              });
+            }}
+          />
+        )}
+      </KeyboardScreen>
+    </SafeAreaView>
   );
 };
 

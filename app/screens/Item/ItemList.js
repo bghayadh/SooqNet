@@ -1,5 +1,4 @@
 import React, { useState, useCallback } from "react";
-import { SafeAreaView } from "react-native-safe-area-context";
 import {
   FlatList,
   StyleSheet,
@@ -19,6 +18,48 @@ const { width: screenWidth } = Dimensions.get("window");
 
 const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
 
+const ARABIC_CHAR = /[\u0600-\u06FF]/;
+
+/**
+ * Item names in the database are often stored as "English - Arabic" in
+ * `itemName`, with the Arabic part also available in `arabicItemName`. Split
+ * them so each language renders on its own line (correct shaping/direction and
+ * no mixed-direction ellipsis), and so the app can show both names in either
+ * interface language.
+ */
+const splitItemNames = (item) => {
+  const raw = String(item?.itemName || "").trim();
+  const arabicField = String(item?.arabicItemName || "").trim();
+  let english = "";
+  let arabic = "";
+
+  if (!raw) {
+    arabic = arabicField;
+  } else if (ARABIC_CHAR.test(raw)) {
+    const firstArabic = raw.search(ARABIC_CHAR);
+    const before = raw
+      .slice(0, firstArabic)
+      .replace(/[\s\-–—_|:]+$/, "")
+      .trim();
+    const fromRaw = raw.slice(firstArabic).trim();
+    if (before) {
+      english = before;
+      arabic = arabicField || fromRaw;
+    } else {
+      arabic = arabicField || fromRaw;
+    }
+  } else {
+    english = raw;
+    arabic = arabicField;
+  }
+
+  if (!arabic && arabicField) arabic = arabicField;
+  if (english && arabic && english.toLowerCase() === arabic.toLowerCase()) {
+    arabic = "";
+  }
+  return { english, arabic };
+};
+
 // Item Component
 const Item = React.memo(({ item, isRTL, itemImagesPath, textColor, imageHeight }) => {
   const validImages = item.imageData.filter((img) => img.name !== null);
@@ -27,6 +68,10 @@ const Item = React.memo(({ item, isRTL, itemImagesPath, textColor, imageHeight }
 
   const itemCode = item.itemCode || "unknown";
   const itemId = item.itemId || "";
+  const names = splitItemNames(item);
+  const primaryName = isRTL ? names.arabic || names.english : names.english || names.arabic;
+  const secondaryName =
+    primaryName === names.arabic ? names.english : names.arabic;
 
   const renderImage = ({ item }) => (
     <View style={styles.slide}>
@@ -118,15 +163,24 @@ const Item = React.memo(({ item, isRTL, itemImagesPath, textColor, imageHeight }
         }}
       >
         <Text
-          numberOfLines={1}
           style={[
             styles.title,
             { color: textColor, marginLeft: 2 },
             { textAlign: isRTL ? "right" : "left" },
           ]}
         >
-          {isRTL ? item.arabicItemName : item.itemName}
+          {primaryName}
         </Text>
+        {secondaryName ? (
+          <Text
+            style={[
+              styles.secondaryTitle,
+              { textAlign: isRTL ? "right" : "left" },
+            ]}
+          >
+            {secondaryName}
+          </Text>
+        ) : null}
 
         <View
           style={[
@@ -215,7 +269,7 @@ const ItemList = ({ data, itemImagesPath, onScroll, headerHeight = 0 }) => {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <FlatList
         data={adjustedData}
         renderItem={renderItem}
@@ -236,7 +290,7 @@ const ItemList = ({ data, itemImagesPath, onScroll, headerHeight = 0 }) => {
           flexDirection: isRTL ? "row-reverse" : "row", // Handle RTL layout
         }}
       />
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -253,6 +307,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 14,
+    lineHeight: 19,
+  },
+  secondaryTitle: {
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: "#4A4A4A",
+    marginLeft: 2,
+    marginTop: 1,
   },
   swiperContainer: {
     height: 290,

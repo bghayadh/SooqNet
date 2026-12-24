@@ -4,7 +4,7 @@ import axios from 'axios';
 import {Ionicons} from '@expo/vector-icons';
 import {ipAddress,port,webAppPath,url} from "@env";
 import i18next from 'i18next';
-import { setSearchFacets } from '../../Services/searchFacets';
+import { clearSearchFacets, setSearchFacets } from '../../Services/searchFacets';
 
 const ItemSearch = ({ searchText, setSearchText,setShowFlatList, onSearchResults }) => {
 
@@ -37,6 +37,9 @@ const ItemSearch = ({ searchText, setSearchText,setShowFlatList, onSearchResults
     setSearchText(text); // set the new value
     
     if (text === '') {
+      // The search category map belongs to the search: drop it with the query
+      // (same as SooqWeb's input handler) before restoring the category view.
+      clearSearchFacets();
       onSearchResults([], true, 'category'); // Clear results and show main categories
     }
   };

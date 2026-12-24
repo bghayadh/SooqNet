@@ -87,9 +87,9 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace 'com.almensaah.sooqonline'
+    namespace 'com.almensaah.hneinonline'
     defaultConfig {
-        applicationId 'com.almensaah.sooqonline'
+        applicationId 'com.almensaah.hneinonline'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

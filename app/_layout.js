@@ -16,6 +16,7 @@ import LaunchAdModal from "./Components/LaunchAdModal";
 import Navbar from "./Navigations/Navbar";
 import i18next from "i18next";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useFonts, Pacifico_400Regular } from "@expo-google-fonts/pacifico";
 import { Cairo_400Regular } from "@expo-google-fonts/cairo";
 
@@ -110,32 +111,34 @@ export default function Layout() {
   if (!languageReady || (!fontsLoaded && !fontError)) return null;
 
   return (
-    <KeyboardProvider>
-      <View style={{ flex: 1 }}>
-        {/* The stack takes every pixel above the global bottom navbar. */}
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <KeyboardProvider>
         <View style={{ flex: 1 }}>
-          <Stack
-            screenOptions={{
-              headerShown: false, // This hides the header
-              animation: "slide_from_right", // Shein-like animation on both platforms
+          {/* The stack takes every pixel above the global bottom navbar. */}
+          <View style={{ flex: 1 }}>
+            <Stack
+              screenOptions={{
+                headerShown: false, // This hides the header
+                animation: "slide_from_right", // Shein-like animation on both platforms
+              }}
+            />
+          </View>
+          {/* Present on every screen; hides itself while the keyboard is open and
+              derives the active tab from the current route. */}
+          <Navbar />
+        </View>
+        {launchAd ? (
+          <LaunchAdModal
+            ad={launchAd}
+            onClose={() => {
+              // Remember the impression for the "once a day / until dismissed"
+              // rules, then drop it so navigation never re-opens it.
+              markLaunchAdSeen(launchAd);
+              setLaunchAd(null);
             }}
           />
-        </View>
-        {/* Present on every screen; hides itself while the keyboard is open and
-            derives the active tab from the current route. */}
-        <Navbar />
-      </View>
-      {launchAd ? (
-        <LaunchAdModal
-          ad={launchAd}
-          onClose={() => {
-            // Remember the impression for the "once a day / until dismissed"
-            // rules, then drop it so navigation never re-opens it.
-            markLaunchAdSeen(launchAd);
-            setLaunchAd(null);
-          }}
-        />
-      ) : null}
-    </KeyboardProvider>
+        ) : null}
+      </KeyboardProvider>
+    </GestureHandlerRootView>
   );
 }
