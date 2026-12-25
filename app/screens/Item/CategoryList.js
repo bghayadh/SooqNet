@@ -99,25 +99,8 @@ const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImag
     const isRTL = lang === 'ar';
     const listRef = useRef(null);
 
-    // Same as SooqWeb's mobile category bar: keep the active chip visible by
-    // scrolling it to the centre of the strip whenever the selection/row changes.
-    useEffect(() => {
-        if (!selectedId || !Array.isArray(data) || data.length === 0) return;
-        const activeIndex = data.findIndex(
-            (item) => item && (item[0] === selectedId || item[4] === selectedId)
-        );
-        if (activeIndex < 0) return;
-        const timer = setTimeout(() => {
-            if (!listRef.current) return;
-            listRef.current.scrollToIndex({
-                index: activeIndex,
-                animated: true,
-                viewPosition: 0.5,
-            });
-        }, 60);
-        return () => clearTimeout(timer);
-    }, [selectedId, data]);
-
+    // No auto-scroll: the shopper tapped the chip, so it is already visible.
+    // Selection only highlights it; the row stays exactly where the shopper left it.
     const renderCategory = ({ item }) => (
         <Category
             item={item}
@@ -137,24 +120,6 @@ const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImag
                 data={data}
                 renderItem={renderCategory}
                 keyExtractor={(item) => item[4].toString()} 
-                onScrollToIndexFailed={(info) => {
-                    // Chips have variable widths and are not laid out initially:
-                    // jump near the index, then retry once the row is measured.
-                    if (!listRef.current) return;
-                    listRef.current.scrollToOffset({
-                        offset: Math.max(0, info.averageItemLength * info.index),
-                        animated: true,
-                    });
-                    setTimeout(() => {
-                        if (listRef.current) {
-                            listRef.current.scrollToIndex({
-                                index: info.index,
-                                animated: true,
-                                viewPosition: 0.5,
-                            });
-                        }
-                    }, 120);
-                }}
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 ListHeaderComponent={
