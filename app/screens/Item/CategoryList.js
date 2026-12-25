@@ -98,9 +98,29 @@ const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImag
     const lang = i18next.language;
     const isRTL = lang === 'ar';
     const listRef = useRef(null);
+    const scrollAttempts = useRef(0);
 
-    // No auto-scroll: the shopper tapped the chip, so it is already visible.
-    // Selection only highlights it; the row stays exactly where the shopper left it.
+    // Position the selected chip in the centre INSTANTLY (animated: false) so the
+    // row appears already on the selected category - no visible scrolling.
+    useEffect(() => {
+        scrollAttempts.current = 0;
+        if (!selectedId || !Array.isArray(data) || data.length === 0) return;
+        const activeIndex = data.findIndex(
+            (item) => item && (item[0] === selectedId || item[4] === selectedId)
+        );
+        if (activeIndex < 0) return;
+        // Wait for the row to be laid out, then jump without animation.
+        const raf = requestAnimationFrame(() => {
+            if (!listRef.current) return;
+            listRef.current.scrollToIndex({
+                index: activeIndex,
+                animated: false,
+                viewPosition: 0.5,
+            });
+        });
+        return () => cancelAnimationFrame(raf);
+    }, [selectedId, data]);
+
     const renderCategory = ({ item }) => (
         <Category
             item={item}
@@ -120,6 +140,27 @@ const CategoryList = ({ data, onCategoryPress, lastCatLevel, selectedId, catImag
                 data={data}
                 renderItem={renderCategory}
                 keyExtractor={(item) => item[4].toString()} 
+                initialNumToRender={data.length}
+                onScrollToIndexFailed={(info) => {
+                    // Chips have variable widths: jump near the index instantly,
+                    // then re-align once the row is measured - still no animation.
+                    if (!listRef.current || scrollAttempts.current >= 3) return;
+                    scrollAttempts.current += 1;
+                    listRef.current.scrollToOffset({
+                        offset: Math.max(0, info.averageItemLength * info.index),
+                        animated: false,
+                    });
+                    const timer = setTimeout(() => {
+                        if (listRef.current) {
+                            listRef.current.scrollToIndex({
+                                index: info.index,
+                                animated: false,
+                                viewPosition: 0.5,
+                            });
+                        }
+                    }, 80);
+                    return () => clearTimeout(timer);
+                }}
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 ListHeaderComponent={
