@@ -98,7 +98,7 @@ const HomePage = () => {
 
           const basePath =
             relPath === "1"
-              ? url + categoriesImagesPath
+              ? url + webAppPath + categoriesImagesPath
               : "https://" + ipAddress + ":" + port + categoriesImagesPath;
 
           setImageBasePath(basePath);
@@ -110,7 +110,7 @@ const HomePage = () => {
         if (bannerPath) {
           setBannerImagesBase(
             relPath === "1"
-              ? url + bannerPath
+              ? url + webAppPath + bannerPath
               : "https://" + ipAddress + ":" + port + bannerPath,
           );
         } else {

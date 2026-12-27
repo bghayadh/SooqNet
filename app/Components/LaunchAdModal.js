@@ -44,6 +44,8 @@ import { imageUri, mediaUri } from "../Services/launchAd";
  */
 
 const RATIO = 3 / 4; // portrait default until the artwork is measured
+// Landscape default for a video until its real track / poster is measured.
+const VIDEO_RATIO = 16 / 9;
 const SIZE_WIDTH = { small: 0.72, medium: 0.86, large: 0.94, full: 1 };
 
 /** How much of the card must stay on screen, whichever way it is pushed. */
@@ -105,9 +107,16 @@ export default function LaunchAdModal({ ad, onClose }) {
   const insets = useSafeAreaInsets();
   const isRTL = i18next.language === "ar";
   const [ratio, setRatio] = useState(RATIO);
+  // The video's own aspect ratio (width / height), measured from the loaded
+  // source / video track. A fixed box (60% of the screen) letterboxed a
+  // landscape clip inside a tall card on phones, which looked empty and broken.
+  const [videoRatio, setVideoRatio] = useState(0);
   const [countdown, setCountdown] = useState(0);
   const [isMuted, setIsMuted] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
+  // The poster is drawn on top of the VideoView while the stream buffers, so
+  // the popup paints artwork at once instead of a black box (web parity).
+  const [posterVisible, setPosterVisible] = useState(true);
   const closedRef = useRef(false);
 
   const isFull = ad && ad.sizeMode === "full";
@@ -208,6 +217,8 @@ export default function LaunchAdModal({ ad, onClose }) {
     subscribe("playingChange", (payload) => {
       const playing = !!(payload && payload.isPlaying);
       setIsPlaying(playing);
+      // Real frames are moving: drop the poster that covered the buffer.
+      if (playing) setPosterVisible(false);
       // Sound was asked for and the video is running: turn it on now.
       if (playing && wantsSound) {
         try {
@@ -220,9 +231,29 @@ export default function LaunchAdModal({ ad, onClose }) {
     subscribe("mutedChange", (payload) => {
       if (payload && typeof payload.muted === "boolean") setIsMuted(payload.muted);
     });
+    // The player reports the real frame size once metadata is loaded, both on
+    // sourceLoad (all tracks) and when the active video track changes. Use it
+    // to size the card to the clip instead of a fixed screen-height box.
+    const applyTrackSize = (track) => {
+      const size = track && track.size;
+      const w = size && Number(size.width);
+      const h = size && Number(size.height);
+      if (w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h)) {
+        setVideoRatio(w / h);
+      }
+    };
+    subscribe("sourceLoad", (payload) => {
+      const tracks = payload && payload.availableVideoTracks;
+      if (Array.isArray(tracks) && tracks.length) applyTrackSize(tracks[0]);
+    });
+    subscribe("videoTrackChange", (payload) => {
+      if (payload && payload.videoTrack) applyTrackSize(payload.videoTrack);
+    });
 
     setIsPlaying(!!player.playing);
     setIsMuted(!!player.muted);
+    applyTrackSize(player.videoTrack);
+    if (player.playing) setPosterVisible(false);
 
     return () => {
       subscriptions.forEach((sub) => {
@@ -372,6 +403,18 @@ export default function LaunchAdModal({ ad, onClose }) {
     ? height
     : Math.max(240, Math.min(maxCardHeight, Math.round(height * 0.7)));
 
+  /*
+   * Video sizing: the card follows the CLIP's aspect ratio, not a fixed share
+   * of the (tall) phone screen. Before the track/poster is measured it uses a
+   * landscape default, so a horizontal advert is a horizontal card with no
+   * empty white bands above/below it. Portrait clips are capped by the screen
+   * height and shrink their width to match, so nothing is cropped either.
+   */
+  const effectiveVideoRatio = videoRatio > 0 ? videoRatio : VIDEO_RATIO;
+  const videoWidth = Math.min(cardWidth, maxCardHeight * effectiveVideoRatio);
+  const videoHeight = videoWidth / effectiveVideoRatio;
+  const cardWidthFinal = isVideo ? videoWidth : cardWidth;
+
   return (
     <Modal
       visible
@@ -397,7 +440,7 @@ export default function LaunchAdModal({ ad, onClose }) {
             style={[
               styles.card,
               {
-                width: cardWidth,
+                width: cardWidthFinal,
                 maxHeight: maxCardHeight,
                 borderRadius: isFull ? 0 : 16,
                 opacity: cardOpacity,
@@ -423,13 +466,31 @@ export default function LaunchAdModal({ ad, onClose }) {
                 onShouldStartLoadWithRequest={handleFrameNavigation}
               />
             ) : isVideo ? (
-              <VideoView
-                player={player}
-                style={{ width: "100%", height: height * 0.6 }}
-                contentFit="contain"
-                nativeControls={false}
-                allowsFullscreen={false}
-              />
+              <View style={{ width: videoWidth, height: videoHeight, backgroundColor: "#000" }}>
+                <VideoView
+                  player={player}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="contain"
+                  nativeControls={false}
+                  allowsFullscreen={false}
+                />
+                {posterSource && posterVisible ? (
+                  <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                    <Image
+                      source={{ uri: posterSource }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="contain"
+                      onLoad={({ source }) => {
+                        if (source && source.width && source.height) {
+                          setVideoRatio((prev) =>
+                            prev > 0 ? prev : source.width / source.height,
+                          );
+                        }
+                      }}
+                    />
+                  </View>
+                ) : null}
+              </View>
             ) : imageSource ? (
               <Image
                 source={{ uri: imageSource }}

@@ -23,3 +23,23 @@ allprojects {
 
 apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"
+
+// Work around a parallel-clean race when react-native-worklets is installed.
+//
+// Modules that link against worklets read the prefab config from
+// `node_modules/react-native-worklets/android/build/prefab-headers/worklets`.
+// Because `org.gradle.parallel=true`, worklets' `clean` task can delete that
+// directory while another module's `externalNativeBuildClean*` task is
+// re-running CMake, failing with:
+//   Imported target "react-native-worklets::worklets" includes non-existent path
+// Run all native clean tasks before any project clean deletes its build dir.
+gradle.projectsEvaluated {
+  def nativeCleanTasks = allprojects.collectMany { proj ->
+    proj.tasks.matching { it.name.startsWith('externalNativeBuildClean') }.toList()
+  }
+  allprojects.each { proj ->
+    proj.tasks.matching { it.name == 'clean' || it.name == 'cleanCMakeCache' }.configureEach { task ->
+      task.mustRunAfter(nativeCleanTasks)
+    }
+  }
+}

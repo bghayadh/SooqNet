@@ -1,4 +1,4 @@
-package com.almensaah.hneinonline
+package com.almensaah.sooqonline
 
 import android.app.Application
 import android.content.res.Configuration

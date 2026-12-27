@@ -289,13 +289,13 @@ const MemoizedItemDetailsComponent = React.memo(ItemDetailsComponent); */
 
           const itemImagePath =
             relPath === "1"
-              ? url + itemImagesPath
+              ? url + webAppPath + itemImagesPath
               : "https://" + ipAddress + ":" + port + itemImagesPath;
           setItemImageBasePath(itemImagePath);
 
           const colorImagePath =
             relPath === "1"
-              ? url + colorImagesPath
+              ? url + webAppPath + colorImagesPath
               : "https://" + ipAddress + ":" + port + colorImagesPath;
           setColorImageBasePath(colorImagePath);
         }

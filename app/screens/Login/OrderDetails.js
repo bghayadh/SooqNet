@@ -91,7 +91,7 @@ const OrderDetails = () => {
       return '';
     }
     return orderDetails.relativePath === '1'
-      ? url + path
+      ? url + webAppPath + path
       : 'https://' + ipAddress + ':' + port + path;
   };
 

@@ -218,7 +218,7 @@ function ItemView() {
 
     const itemImageBasePath =
       data?.relativePath === "1"
-        ? url + data?.itemImagesPath
+        ? url + webAppPath + data?.itemImagesPath
         : "https://" +
           ipAddress +
           ":" +
@@ -228,7 +228,7 @@ function ItemView() {
 
     const catImageBasePath =
       data?.relativePath === "1"
-        ? url + data?.catImagesPath
+        ? url + webAppPath + data?.catImagesPath
         : "https://" +
           ipAddress +
           ":" +
@@ -604,7 +604,7 @@ function ItemView() {
       }
       const itemImageBasePath =
         response?.data?.relativePath === "1"
-          ? url + response?.data?.itemImagesPath
+          ? url + webAppPath + response?.data?.itemImagesPath
           : "https://" +
             ipAddress +
             ":" +
@@ -614,7 +614,7 @@ function ItemView() {
 
       const catImageBasePath =
         response?.data?.relativePath === "1"
-          ? url + response?.data?.catImagesPath
+          ? url + webAppPath + response?.data?.catImagesPath
           : "https://" + ipAddress + ":" + port + response?.data?.catImagesPath;
       setCatImagesPath(catImageBasePath);
     } catch (error) {

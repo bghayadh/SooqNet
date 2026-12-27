@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { ipAddress, port, url } from "@env";
+import { ipAddress, port, webAppPath, url } from "@env";
 import apiClient from "./apiClient";
 
 /**
@@ -98,7 +98,7 @@ export function mediaUri(ad, fileName) {
   if (/^https?:\/\//i.test(fileName)) return fileName;
   const base =
     ad.relativePath === "1"
-      ? url
+      ? url + webAppPath
       : "https://" + (ad.ipAddress || ipAddress) + ":" + (ad.port || port);
   return base + ad.mediaPath + fileName;
 }

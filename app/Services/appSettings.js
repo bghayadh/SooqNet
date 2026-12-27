@@ -1,6 +1,6 @@
 import apiClient from "./apiClient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { ipAddress, port, url } from "@env";
+import { ipAddress, port, webAppPath, url } from "@env";
 
 /**
  * Checkout settings the app must share with the server, loaded from
@@ -157,6 +157,6 @@ export function getBrandIconUri(settings) {
   const path = settings.brandIcon;
   if (!path) return "";
   return settings.relativePath === "1"
-    ? url + path
+    ? url + webAppPath + path
     : "https://" + ipAddress + ":" + port + path;
 }

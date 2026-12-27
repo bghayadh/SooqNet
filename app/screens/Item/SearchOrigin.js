@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import axios from 'axios';
-import { ipAddress, port, url } from '@env';
+import { ipAddress, port, webAppPath, url } from '@env';
 import CategoryList from './CategoryList';
 import ItemList from './ItemList';
 import {
@@ -24,7 +24,7 @@ const mediaBase = (data, folder) => {
   // Exactly the ItemView rule: relative deployment => the app's own host,
   // otherwise the configured ip:port over https.
   if (rel === '1' || rel === 1) {
-    return joinBase(url, folder);
+    return joinBase(url + webAppPath, folder);
   }
   return joinBase('https://' + ipAddress + ':' + port, folder);
 };

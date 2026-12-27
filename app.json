@@ -6,7 +6,7 @@
     },
     "plugins": ["expo-router", "expo-video"],
     "android": {
-      "package": "com.almensaah.hneinonline",
+      "package": "com.almensaah.sooqonline",
       "versionCode": 1,
       "permissions": ["INTERNET"],
       "config": {
@@ -19,8 +19,8 @@
         "backgroundColor": "#ffffff"
       }
     },
-    "name": "Hnein Online",
-    "slug": "hneinonline",
+    "name": "SooqOnline",
+    "slug": "sooqonline",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash-logo.png",
@@ -40,7 +40,7 @@
     },
     "owner": "bghayad",
     "ios": {
-      "bundleIdentifier": "com.almensaah.hneinonline",
+      "bundleIdentifier": "com.almensaah.sooqonline",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
