@@ -23,7 +23,7 @@ import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import i18next from "i18next";
-import { imageUri, mediaUri } from "../Services/launchAd";
+import { imageUri, mediaUri, videoUri } from "../Services/launchAd";
 
 /**
  * Launch Screen Advertisement - the "Shein" popup at app start.
@@ -166,8 +166,8 @@ export default function LaunchAdModal({ ad, onClose }) {
     [ad, width],
   );
   const videoSource = useMemo(
-    () => (ad ? mediaUri(ad, ad.video) : ""),
-    [ad],
+    () => (ad ? videoUri(ad, width <= 768) : ""),
+    [ad, width],
   );
   const posterSource = useMemo(
     () => (ad ? mediaUri(ad, ad.poster) : ""),

@@ -45,6 +45,8 @@ export async function fetchLaunchAd(language) {
 
 function normalize(data) {
   const images = data.images && typeof data.images === "object" ? data.images : {};
+  const videos = data.videos && typeof data.videos === "object" ? data.videos : {};
+  const legacyVideo = String(data.video || "");
   const type =
     data.type === "video" ? "video" : data.type === "html" ? "html" : "image";
   return {
@@ -59,7 +61,12 @@ function normalize(data) {
       mobile: String(images.mobile || ""),
       desktop: String(images.desktop || ""),
     },
-    video: String(data.video || ""),
+    videos: {
+      mobile: String(videos.mobile || ""),
+      desktop: String(videos.desktop || legacyVideo),
+    },
+    // Legacy single-video field (older server payloads / builds).
+    video: legacyVideo,
     poster: String(data.poster || ""),
     mediaPath: String(data.mediaPath || ""),
     link: String(data.link || ""),
@@ -91,7 +98,7 @@ function normalize(data) {
  * name plus the shared "relative or absolute" flag.
  *
  * @param {object} ad the advert returned by {@link fetchLaunchAd}
- * @param {string} fileName a bare file name from `ad.images.*` / `ad.video`
+ * @param {string} fileName a bare file name from `ad.images.*` / `ad.videos.*`
  */
 export function mediaUri(ad, fileName) {
   if (!ad || !fileName) return "";
@@ -108,6 +115,21 @@ export function imageUri(ad, isPhone) {
   if (!ad) return "";
   const images = ad.images || {};
   const pick = isPhone ? images.mobile || images.desktop : images.desktop || images.mobile;
+  return mediaUri(ad, pick || "");
+}
+
+/**
+ * The video clip for the current device: the mobile clip on a phone, the
+ * desktop clip on a tablet, the other bucket as fallback, then the legacy
+ * single `video` field.
+ */
+export function videoUri(ad, isPhone) {
+  if (!ad) return "";
+  const videos = ad.videos || {};
+  const legacy = ad.video || "";
+  const pick = isPhone
+    ? videos.mobile || videos.desktop || legacy
+    : videos.desktop || videos.mobile || legacy;
   return mediaUri(ad, pick || "");
 }
 
