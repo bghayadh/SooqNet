@@ -9,7 +9,6 @@ import {
   Animated,
   BackHandler,
   Linking,
-  Modal,
   PanResponder,
   Pressable,
   StyleSheet,
@@ -315,6 +314,13 @@ export default function LaunchAdModal({ ad, onClose }) {
   const baseRef = useRef({ x: 0, y: 0 });
   const liveRef = useRef({ x: 0, y: 0 });
   const sizeRef = useRef({ width: 0, height: 0 });
+  /**
+   * Distance the finger travelled while the gesture was only being RECOGNISED
+   * (the move that crossed DRAG_THRESHOLD). PanResponder resets dx/dy to zero
+   * on grant, so carrying this across to the first move makes the card land
+   * under the finger instead of lagging by the threshold.
+   */
+  const pendingGrantRef = useRef({ x: 0, y: 0 });
 
   const clampOffset = useCallback(
     (point) => {
@@ -358,40 +364,59 @@ export default function LaunchAdModal({ ad, onClose }) {
     settle();
   }, [settle]);
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        // A tap belongs to the buttons; the card only claims a moving gesture.
-        onStartShouldSetPanResponder: () => false,
-        onStartShouldSetPanResponderCapture: () => false,
-        onMoveShouldSetPanResponder: (event, gesture) =>
-          Math.abs(gesture.dx) > DRAG_THRESHOLD || Math.abs(gesture.dy) > DRAG_THRESHOLD,
-        onPanResponderGrant: () => {
-          baseRef.current = offsetRef.current;
-          liveRef.current = offsetRef.current;
-        },
-        onPanResponderMove: (event, gesture) => {
-          // Clamped live, exactly like the web popup, so the card never leaves
-          // the screen even for a moment.
-          const next = clampOffset({
-            x: baseRef.current.x + gesture.dx,
-            y: baseRef.current.y + gesture.dy,
-          });
-          liveRef.current = next;
-          pan.setValue(next);
-        },
-        onPanResponderRelease: () => {
-          offsetRef.current = liveRef.current;
-          settle();
-        },
-        onPanResponderTerminate: () => {
-          offsetRef.current = liveRef.current;
-          settle();
-        },
-        onPanResponderTerminationRequest: () => true,
-      }),
-    [clampOffset, pan, settle],
-  );
+  const panResponder = useMemo(() => {
+    const movedPastThreshold = (gesture) =>
+      Math.abs(gesture.dx) > DRAG_THRESHOLD || Math.abs(gesture.dy) > DRAG_THRESHOLD;
+
+    return PanResponder.create({
+      // A tap belongs to the buttons; the card only claims a moving gesture.
+      onStartShouldSetPanResponder: () => false,
+      onStartShouldSetPanResponderCapture: () => false,
+      onMoveShouldSetPanResponder: (event, gesture) => movedPastThreshold(gesture),
+      /*
+       * Capture phase: claim the drag before a child Pressable / native player
+       * / WebView can consume the move. A tap without movement still reaches
+       * the child, so close, video controls and the creative keep working.
+       */
+      onMoveShouldSetPanResponderCapture: (event, gesture) => {
+        if (!movedPastThreshold(gesture)) return false;
+        pendingGrantRef.current = { x: gesture.dx, y: gesture.dy };
+        return true;
+      },
+      onPanResponderGrant: () => {
+        const pending = pendingGrantRef.current;
+        pendingGrantRef.current = { x: 0, y: 0 };
+        const start = clampOffset({
+          x: offsetRef.current.x + pending.x,
+          y: offsetRef.current.y + pending.y,
+        });
+        baseRef.current = start;
+        liveRef.current = start;
+        offsetRef.current = start;
+        pan.setValue(start);
+      },
+      onPanResponderMove: (event, gesture) => {
+        // Clamped live, exactly like the web popup, so the card never leaves
+        // the screen even for a moment.
+        const next = clampOffset({
+          x: baseRef.current.x + gesture.dx,
+          y: baseRef.current.y + gesture.dy,
+        });
+        liveRef.current = next;
+        pan.setValue(next);
+      },
+      onPanResponderRelease: () => {
+        offsetRef.current = liveRef.current;
+        settle();
+      },
+      onPanResponderTerminate: () => {
+        offsetRef.current = liveRef.current;
+        settle();
+      },
+      // Once the card is being dragged, nothing else may take the gesture.
+      onPanResponderTerminationRequest: () => false,
+    });
+  }, [clampOffset, pan, settle]);
 
   if (!ad) return null;
 
@@ -415,159 +440,170 @@ export default function LaunchAdModal({ ad, onClose }) {
   const videoHeight = videoWidth / effectiveVideoRatio;
   const cardWidthFinal = isVideo ? videoWidth : cardWidth;
 
+  /*
+   * This is deliberately a same-window absolute overlay, NOT React Native's
+   * <Modal>. Under Fabric a Modal is a separate native window, and the JS
+   * gesture responder / PanResponder negotiation is not reliable across that
+   * boundary (taps and drags inside a Modal are lost or terminated), which is
+   * why the card could not be dragged. The overlay is rendered at the app root
+   * (`_layout.js`) above the navigator and the bottom navbar, so it covers the
+   * whole screen and Back is handled by the BackHandler effect above.
+   */
   return (
-    <Modal
-      visible
-      transparent
-      animationType="fade"
-      onRequestClose={close}
-      statusBarTranslucent
-    >
+    <View style={styles.overlay}>
+      {/* Backdrop is a sibling BEHIND the card, not its parent: a parent
+          Pressable would compete with the drag for the responder. */}
       <Pressable
-        style={[styles.backdrop, { backgroundColor: hexToRgba(ad.backdropColor, backdropAlpha) }]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: hexToRgba(ad.backdropColor, backdropAlpha) }]}
         onPress={ad.closeOnBackdrop ? close : undefined}
+        accessibilityRole={ad.closeOnBackdrop ? "button" : undefined}
+        accessibilityLabel={ad.closeOnBackdrop ? i18next.t("close") : undefined}
+      />
+
+      {/*
+        The transform lives on this wrapper, so the card keeps sizing itself
+        from `cardWidth` exactly as before. The pan handlers are attached here
+        (outside the card content), and capture-phase claiming in the responder
+        lets a drag start from anywhere on the card - image, video, HTML frame,
+        controls or the close button - while a tap still reaches the child.
+      */}
+      <Animated.View
+        style={{ transform: pan.getTranslateTransform() }}
+        {...panResponder.panHandlers}
+        collapsable={false}
       >
-        {/*
-          The transform lives on this wrapper, so the card keeps sizing itself
-          from `cardWidth` exactly as before.
-        */}
-        <Animated.View
-          style={{ transform: pan.getTranslateTransform() }}
-          {...panResponder.panHandlers}
+        <View
+          style={[
+            styles.card,
+            {
+              width: cardWidthFinal,
+              maxHeight: maxCardHeight,
+              borderRadius: isFull ? 0 : 16,
+              opacity: cardOpacity,
+            },
+          ]}
+          onLayout={onCardLayout}
         >
-          {/* Swallows taps that land on the card so they never close it. */}
-          <Pressable
-            style={[
-              styles.card,
-              {
-                width: cardWidthFinal,
-                maxHeight: maxCardHeight,
-                borderRadius: isFull ? 0 : 16,
-                opacity: cardOpacity,
-              },
-            ]}
-            onPress={() => {}}
-            onLayout={onCardLayout}
-          >
-            {isHtml ? (
-              <WebView
-                originWhitelist={["*"]}
-                source={{ html: ad.html }}
-                style={{ width: "100%", height: htmlHeight, backgroundColor: "#fff" }}
-                javaScriptEnabled
-                domStorageEnabled={false}
-                allowFileAccess={false}
-                allowFileAccessFromFileURLs={false}
-                allowUniversalAccessFromFileURLs={false}
-                setSupportMultipleWindows={false}
-                // Only the document itself may load inside the frame. A link the
-                // shopper taps opens in the phone's browser, exactly like the
-                // web's user-activated top navigation.
-                onShouldStartLoadWithRequest={handleFrameNavigation}
-              />
-            ) : isVideo ? (
-              <View style={{ width: videoWidth, height: videoHeight, backgroundColor: "#000" }}>
-                <VideoView
-                  player={player}
-                  style={StyleSheet.absoluteFill}
-                  contentFit="contain"
-                  nativeControls={false}
-                  allowsFullscreen={false}
-                />
-                {posterSource && posterVisible ? (
-                  <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-                    <Image
-                      source={{ uri: posterSource }}
-                      style={StyleSheet.absoluteFill}
-                      contentFit="contain"
-                      onLoad={({ source }) => {
-                        if (source && source.width && source.height) {
-                          setVideoRatio((prev) =>
-                            prev > 0 ? prev : source.width / source.height,
-                          );
-                        }
-                      }}
-                    />
-                  </View>
-                ) : null}
-              </View>
-            ) : imageSource ? (
-              <Image
-                source={{ uri: imageSource }}
-                style={[{ width: "100%", aspectRatio: ratio }, isFull && { maxHeight: height }]}
+          {isHtml ? (
+            <WebView
+              originWhitelist={["*"]}
+              source={{ html: ad.html }}
+              style={{ width: "100%", height: htmlHeight, backgroundColor: "#fff" }}
+              javaScriptEnabled
+              domStorageEnabled={false}
+              allowFileAccess={false}
+              allowFileAccessFromFileURLs={false}
+              allowUniversalAccessFromFileURLs={false}
+              setSupportMultipleWindows={false}
+              // Only the document itself may load inside the frame. A link the
+              // shopper taps opens in the phone's browser, exactly like the
+              // web's user-activated top navigation.
+              onShouldStartLoadWithRequest={handleFrameNavigation}
+            />
+          ) : isVideo ? (
+            <View style={{ width: videoWidth, height: videoHeight, backgroundColor: "#000" }}>
+              <VideoView
+                player={player}
+                style={StyleSheet.absoluteFill}
                 contentFit="contain"
-                onLoad={({ source }) => {
-                  if (source && source.width && source.height) {
-                    setRatio(source.width / source.height);
-                  }
-                }}
+                nativeControls={false}
+                allowsFullscreen={false}
               />
-            ) : (
-              // No usable creative: show nothing rather than an empty white card.
-              <View style={{ height: 1 }} />
-            )}
+              {posterSource && posterVisible ? (
+                <View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
+                  <Image
+                    source={{ uri: posterSource }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="contain"
+                    onLoad={({ source }) => {
+                      if (source && source.width && source.height) {
+                        setVideoRatio((prev) =>
+                          prev > 0 ? prev : source.width / source.height,
+                        );
+                      }
+                    }}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : imageSource ? (
+            <Image
+              source={{ uri: imageSource }}
+              style={[{ width: "100%", aspectRatio: ratio }, isFull && { maxHeight: height }]}
+              contentFit="contain"
+              onLoad={({ source }) => {
+                if (source && source.width && source.height) {
+                  setRatio(source.width / source.height);
+                }
+              }}
+            />
+          ) : (
+            // No usable creative: show nothing rather than an empty white card.
+            <View style={{ height: 1 }} />
+          )}
 
-            {/*
-              The video's own controls. A browser or a player refuses to start a
-              video with sound on its own, so Unmute is the shopper's route to
-              the audio, and Pause is how a long advert is stopped.
-            */}
-            {isVideo ? (
-              <View style={[styles.videoBar, isRTL ? { right: 10 } : { left: 10 }]}>
-                <Pressable
-                  onPress={togglePlay}
-                  style={styles.vbtn}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={i18next.t(isPlaying ? "videoPause" : "videoPlay")}
-                >
-                  <Ionicons name={isPlaying ? "pause" : "play"} size={22} color="#fff" />
-                </Pressable>
-                <Pressable
-                  onPress={toggleMute}
-                  style={styles.vbtn}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={i18next.t(isMuted ? "videoUnmute" : "videoMute")}
-                >
-                  <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={22} color="#fff" />
-                </Pressable>
-              </View>
-            ) : null}
-
-            {/* No visible grip on purpose: the whole card is the drag surface,
-                and a second handle is clutter. Dragging is discovered by
-                trying - the card simply follows the finger. */}
-
-            {ad.closeButton ? (
+          {/*
+            The video's own controls. A browser or a player refuses to start a
+            video with sound on its own, so Unmute is the shopper's route to
+            the audio, and Pause is how a long advert is stopped.
+          */}
+          {isVideo ? (
+            <View style={[styles.videoBar, isRTL ? { right: 10 } : { left: 10 }]}>
               <Pressable
-                onPress={close}
-                style={[styles.close, isRTL ? { left: 10 } : { right: 10 }]}
-                hitSlop={12}
+                onPress={togglePlay}
+                style={styles.vbtn}
+                hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={i18next.t("close")}
+                accessibilityLabel={i18next.t(isPlaying ? "videoPause" : "videoPlay")}
               >
-                <Text style={styles.closeText}>×</Text>
+                <Ionicons name={isPlaying ? "pause" : "play"} size={22} color="#fff" />
               </Pressable>
-            ) : null}
+              <Pressable
+                onPress={toggleMute}
+                style={styles.vbtn}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={i18next.t(isMuted ? "videoUnmute" : "videoMute")}
+              >
+                <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={22} color="#fff" />
+              </Pressable>
+            </View>
+          ) : null}
 
-            {countdown > 0 ? (
-              <View style={[styles.countdown, isRTL ? { left: 12 } : { right: 12 }]}>
-                <Text style={styles.countdownText}>{countdown}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        </Animated.View>
-      </Pressable>
-    </Modal>
+          {/* No visible grip on purpose: the whole card is the drag surface,
+              and a second handle is clutter. Dragging is discovered by
+              trying - the card simply follows the finger. */}
+
+          {ad.closeButton ? (
+            <Pressable
+              onPress={close}
+              style={[styles.close, isRTL ? { left: 10 } : { right: 10 }]}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={i18next.t("close")}
+            >
+              <Text style={styles.closeText}>×</Text>
+            </Pressable>
+          ) : null}
+
+          {countdown > 0 ? (
+            <View style={[styles.countdown, isRTL ? { left: 12 } : { right: 12 }]}>
+              <Text style={styles.countdownText}>{countdown}</Text>
+            </View>
+          ) : null}
+        </View>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "center",
+    zIndex: 1000,
+    elevation: 1000,
   },
   card: {
     backgroundColor: "#fff",
