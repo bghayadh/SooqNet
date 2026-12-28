@@ -101,7 +101,7 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha))})`;
 }
 
-export default function LaunchAdModal({ ad, onClose }) {
+export default function LaunchAdOverlay({ ad, onClose }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isRTL = i18next.language === "ar";

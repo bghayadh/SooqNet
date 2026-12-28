@@ -12,7 +12,7 @@ import {
   isLaunchAdDue,
   markLaunchAdSeen,
 } from "./Services/launchAd";
-import LaunchAdModal from "./Components/LaunchAdModal";
+import LaunchAdOverlay from "./Components/LaunchAdOverlay";
 import Navbar from "./Navigations/Navbar";
 import i18next from "i18next";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -128,7 +128,7 @@ export default function Layout() {
           <Navbar />
         </View>
         {launchAd ? (
-          <LaunchAdModal
+          <LaunchAdOverlay
             ad={launchAd}
             onClose={() => {
               // Remember the impression for the "once a day / until dismissed"
