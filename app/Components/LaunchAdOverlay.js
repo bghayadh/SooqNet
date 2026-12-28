@@ -6,16 +6,27 @@ import React, {
   useState,
 } from "react";
 import {
-  Animated,
   BackHandler,
   Linking,
-  PanResponder,
-  Pressable,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from "react-native";
+import {
+  Gesture,
+  GestureDetector,
+  // RNGH's native Pressable (a drop-in replacement for React Native's): it
+  // works through the native gesture system like the pan does. React Native's
+  // JS-responder Pressable inside a GestureDetector lost the first tap - it
+  // was cancelled by the pan handler, so Close / video controls needed two
+  // taps. Keep this import for every button inside the card.
+  Pressable,
+} from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { WebView } from "react-native-webview";
@@ -99,6 +110,37 @@ function hexToRgba(hex, alpha) {
   const g = parseInt(value.slice(2, 4), 16);
   const b = parseInt(value.slice(4, 6), 16);
   return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha))})`;
+}
+
+/**
+ * Clamp the card's translate offset against the overlay's own box.
+ *
+ * The offset is clamped as a POSITION (the card's left/top), never as a pointer
+ * delta, so it can never accumulate a hidden offset. Shared by the UI-thread
+ * pan gesture and the JS layout handlers, so it is a worklet that only reads
+ * plain numbers.
+ */
+function clampTranslation(x, y, cardWidth, cardHeight, boxWidth, boxHeight) {
+  "worklet";
+  if (!cardWidth || !cardHeight || !boxWidth || !boxHeight) {
+    return { x, y };
+  }
+
+  const keepX = Math.min(KEEP_VISIBLE, cardWidth / 2);
+  // The card is centred by the overlay's flexbox, so its untransformed box
+  // starts here; the offset is derived from a CLAMPED position.
+  const baseLeft = (boxWidth - cardWidth) / 2;
+  const baseTop = (boxHeight - cardHeight) / 2;
+  const minLeft = keepX - cardWidth;
+  const maxLeft = Math.max(minLeft, boxWidth - keepX);
+  // When the card is taller than the overlay (tall artwork), let it move from
+  // bottom-aligned to top-aligned instead of pinning it to one end.
+  const minTop = Math.min(0, boxHeight - cardHeight);
+  const maxTop = Math.max(0, boxHeight - cardHeight);
+
+  const left = Math.min(Math.max(baseLeft + x, minLeft), maxLeft);
+  const top = Math.min(Math.max(baseTop + y, minTop), maxTop);
+  return { x: left - baseLeft, y: top - baseTop };
 }
 
 export default function LaunchAdOverlay({ ad, onClose }) {
@@ -294,90 +336,77 @@ export default function LaunchAdOverlay({ ad, onClose }) {
   /* ------------------------------------------------------------------
    * Dragging the card
    *
-   * The whole card is the drag surface; there is no grip to hit. A gesture is
-   * only claimed once it has travelled past DRAG_THRESHOLD, so a tap still
-   * reaches the close button, the video controls and the creative.
+   * The whole card is the drag surface; there is no grip to hit. The gesture
+   * runs through the native gesture system and drives Reanimated shared values
+   * on the UI thread, so the card follows the finger 1:1 with no JS-thread
+   * lag and without competing with child Pressables / native video / WebView
+   * for the React Native responder. It only activates after DRAG_THRESHOLD, so
+   * a tap still reaches the close button, the video controls and the creative.
    *
    * The offset is clamped as a POSITION (the card's own left/top), never as the
    * gesture delta, so the drag can never accumulate a hidden offset - the same
    * rule the web popup follows.
    * ------------------------------------------------------------------ */
-  const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  /** The offset the card is committed to right now (always already clamped). */
-  const offsetRef = useRef({ x: 0, y: 0 });
-  /**
-   * The offset the CURRENT gesture started from, and the value it has reached.
-   * A gesture's dx/dy are cumulative from where the finger went down, so the
-   * move must always be computed from the base, never from the live value -
-   * adding a cumulative delta to an already-updated offset counts it twice.
-   */
-  const baseRef = useRef({ x: 0, y: 0 });
-  const liveRef = useRef({ x: 0, y: 0 });
-  const sizeRef = useRef({ width: 0, height: 0 });
-  /**
-   * The overlay's own laid-out box. The window size and this box can differ
-   * (system bars / parent insets), and the clamp must always use the box the
-   * card is actually positioned in.
-   */
-  const containerRef = useRef({ width: 0, height: 0 });
-  /**
-   * Distance the finger travelled while the gesture was only being RECOGNISED
-   * (the move that crossed DRAG_THRESHOLD). PanResponder resets dx/dy to zero
-   * on grant, so carrying this across to the first move makes the card land
-   * under the finger instead of lagging by the threshold.
-   */
-  const pendingGrantRef = useRef({ x: 0, y: 0 });
-
-  const clampOffset = useCallback(
-    (point) => {
-      const cardW = sizeRef.current.width;
-      const cardH = sizeRef.current.height;
-      if (!cardW || !cardH) return point;
-
-      const boxW = containerRef.current.width || width;
-      const boxH = containerRef.current.height || height;
-      const keepX = Math.min(KEEP_VISIBLE, cardW / 2);
-      // The card is centred by the overlay's flexbox, so its untransformed box
-      // starts here; the offset is then derived from a CLAMPED position.
-      const baseLeft = (boxW - cardW) / 2;
-      const baseTop = (boxH - cardH) / 2;
-      const minLeft = keepX - cardW;
-      const maxLeft = Math.max(minLeft, boxW - keepX);
-      // When the card is taller than the overlay (tall artwork), let it move
-      // from bottom-aligned to top-aligned instead of pinning it to one end.
-      const minTop = Math.min(0, boxH - cardH);
-      const maxTop = Math.max(0, boxH - cardH);
-
-      const left = Math.min(Math.max(baseLeft + point.x, minLeft), maxLeft);
-      const top = Math.min(Math.max(baseTop + point.y, minTop), maxTop);
-      return { x: left - baseLeft, y: top - baseTop };
-    },
-    [width, height],
-  );
+  const cardSize = useSharedValue({ width: 0, height: 0 });
+  /** The overlay's own laid-out box (system bars / parent insets included). */
+  const overlaySize = useSharedValue({ width, height });
+  /** Committed translate offset, always already clamped. */
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  /** Translate offset at the moment the current gesture started. */
+  const gestureStart = useSharedValue({ x: 0, y: 0 });
 
   const settle = useCallback(() => {
-    const clamped = clampOffset(offsetRef.current);
-    offsetRef.current = clamped;
-    liveRef.current = clamped;
-    pan.setValue(clamped);
-  }, [clampOffset, pan]);
+    const card = cardSize.value;
+    const box = overlaySize.value;
+    const next = clampTranslation(
+      translateX.value,
+      translateY.value,
+      card.width,
+      card.height,
+      box.width || width,
+      box.height || height,
+    );
+    translateX.value = next.x;
+    translateY.value = next.y;
+  }, [cardSize, overlaySize, translateX, translateY, width, height]);
 
   const onCardLayout = useCallback(
     (event) => {
       const { width: w, height: h } = event.nativeEvent.layout;
-      sizeRef.current = { width: w, height: h };
-      settle();
+      cardSize.value = { width: w, height: h };
+      const box = overlaySize.value;
+      const next = clampTranslation(
+        translateX.value,
+        translateY.value,
+        w,
+        h,
+        box.width || width,
+        box.height || height,
+      );
+      translateX.value = next.x;
+      translateY.value = next.y;
     },
-    [settle],
+    [cardSize, overlaySize, translateX, translateY, width, height],
   );
 
   const onOverlayLayout = useCallback(
     (event) => {
       const { width: w, height: h } = event.nativeEvent.layout;
-      containerRef.current = { width: w, height: h };
-      settle();
+      overlaySize.value = { width: w, height: h };
+      const card = cardSize.value;
+      const next = clampTranslation(
+        translateX.value,
+        translateY.value,
+        card.width,
+        card.height,
+        w,
+        h,
+      );
+      translateX.value = next.x;
+      translateY.value = next.y;
     },
-    [settle],
+    [cardSize, overlaySize, translateX, translateY],
   );
 
   // A rotation or a split-screen resize must not leave the card hanging off.
@@ -385,63 +414,38 @@ export default function LaunchAdOverlay({ ad, onClose }) {
     settle();
   }, [settle]);
 
-  const panResponder = useMemo(() => {
-    const movedPastThreshold = (gesture) =>
-      Math.abs(gesture.dx) > DRAG_THRESHOLD || Math.abs(gesture.dy) > DRAG_THRESHOLD;
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .minDistance(DRAG_THRESHOLD)
+        // Once dragging, keep following the finger even outside the card.
+        .shouldCancelWhenOutside(false)
+        .onStart(() => {
+          gestureStart.value = { x: translateX.value, y: translateY.value };
+        })
+        .onUpdate((event) => {
+          const card = cardSize.value;
+          const box = overlaySize.value;
+          const start = gestureStart.value;
+          // translationX/Y is measured from the touch-down point (including the
+          // threshold travel), so the card lands under the finger at once.
+          const next = clampTranslation(
+            start.x + event.translationX,
+            start.y + event.translationY,
+            card.width,
+            card.height,
+            box.width,
+            box.height,
+          );
+          translateX.value = next.x;
+          translateY.value = next.y;
+        }),
+    [cardSize, gestureStart, overlaySize, translateX, translateY],
+  );
 
-    return PanResponder.create({
-      // A tap belongs to the buttons; the card only claims a moving gesture.
-      onStartShouldSetPanResponder: () => false,
-      onStartShouldSetPanResponderCapture: () => false,
-      onMoveShouldSetPanResponder: (event, gesture) => {
-        if (!movedPastThreshold(gesture)) return false;
-        pendingGrantRef.current = { x: gesture.dx, y: gesture.dy };
-        return true;
-      },
-      /*
-       * Capture phase: claim the drag before a child Pressable / native player
-       * / WebView can consume the move. A tap without movement still reaches
-       * the child, so close, video controls and the creative keep working.
-       */
-      onMoveShouldSetPanResponderCapture: (event, gesture) => {
-        if (!movedPastThreshold(gesture)) return false;
-        pendingGrantRef.current = { x: gesture.dx, y: gesture.dy };
-        return true;
-      },
-      onPanResponderGrant: () => {
-        const pending = pendingGrantRef.current;
-        pendingGrantRef.current = { x: 0, y: 0 };
-        const start = clampOffset({
-          x: offsetRef.current.x + pending.x,
-          y: offsetRef.current.y + pending.y,
-        });
-        baseRef.current = start;
-        liveRef.current = start;
-        offsetRef.current = start;
-        pan.setValue(start);
-      },
-      onPanResponderMove: (event, gesture) => {
-        // Clamped live, exactly like the web popup, so the card never leaves
-        // the screen even for a moment.
-        const next = clampOffset({
-          x: baseRef.current.x + gesture.dx,
-          y: baseRef.current.y + gesture.dy,
-        });
-        liveRef.current = next;
-        pan.setValue(next);
-      },
-      onPanResponderRelease: () => {
-        offsetRef.current = liveRef.current;
-        settle();
-      },
-      onPanResponderTerminate: () => {
-        offsetRef.current = liveRef.current;
-        settle();
-      },
-      // Once the card is being dragged, nothing else may take the gesture.
-      onPanResponderTerminationRequest: () => false,
-    });
-  }, [clampOffset, pan, settle]);
+  const cardPanStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }, { translateY: translateY.value }],
+  }));
 
   if (!ad) return null;
 
@@ -487,16 +491,13 @@ export default function LaunchAdOverlay({ ad, onClose }) {
 
       {/*
         The transform lives on this wrapper, so the card keeps sizing itself
-        from `cardWidth` exactly as before. The pan handlers are attached here
-        (outside the card content), and capture-phase claiming in the responder
-        lets a drag start from anywhere on the card - image, video, HTML frame,
-        controls or the close button - while a tap still reaches the child.
+        from `cardWidth` exactly as before. The native pan gesture is attached
+        here (outside the card content), so a drag can start from anywhere on
+        the card - image, video, HTML frame, controls or the close button -
+        while a tap below the threshold still reaches the child.
       */}
-      <Animated.View
-        style={{ transform: pan.getTranslateTransform() }}
-        {...panResponder.panHandlers}
-        collapsable={false}
-      >
+      <GestureDetector gesture={panGesture}>
+        <Animated.View style={cardPanStyle} collapsable={false}>
         <View
           style={[
             styles.card,
@@ -617,7 +618,8 @@ export default function LaunchAdOverlay({ ad, onClose }) {
             </View>
           ) : null}
         </View>
-      </Animated.View>
+        </Animated.View>
+      </GestureDetector>
     </View>
   );
 }
