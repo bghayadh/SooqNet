@@ -315,6 +315,12 @@ export default function LaunchAdOverlay({ ad, onClose }) {
   const liveRef = useRef({ x: 0, y: 0 });
   const sizeRef = useRef({ width: 0, height: 0 });
   /**
+   * The overlay's own laid-out box. The window size and this box can differ
+   * (system bars / parent insets), and the clamp must always use the box the
+   * card is actually positioned in.
+   */
+  const containerRef = useRef({ width: 0, height: 0 });
+  /**
    * Distance the finger travelled while the gesture was only being RECOGNISED
    * (the move that crossed DRAG_THRESHOLD). PanResponder resets dx/dy to zero
    * on grant, so carrying this across to the first move makes the card land
@@ -328,16 +334,22 @@ export default function LaunchAdOverlay({ ad, onClose }) {
       const cardH = sizeRef.current.height;
       if (!cardW || !cardH) return point;
 
+      const boxW = containerRef.current.width || width;
+      const boxH = containerRef.current.height || height;
       const keepX = Math.min(KEEP_VISIBLE, cardW / 2);
-      // The card is centred by the backdrop's flexbox, so its untransformed box
+      // The card is centred by the overlay's flexbox, so its untransformed box
       // starts here; the offset is then derived from a CLAMPED position.
-      const baseLeft = (width - cardW) / 2;
-      const baseTop = (height - cardH) / 2;
-      const minLeft = Math.min(keepX - cardW, width - keepX);
-      const minTop = Math.min(0, height - cardH);
+      const baseLeft = (boxW - cardW) / 2;
+      const baseTop = (boxH - cardH) / 2;
+      const minLeft = keepX - cardW;
+      const maxLeft = Math.max(minLeft, boxW - keepX);
+      // When the card is taller than the overlay (tall artwork), let it move
+      // from bottom-aligned to top-aligned instead of pinning it to one end.
+      const minTop = Math.min(0, boxH - cardH);
+      const maxTop = Math.max(0, boxH - cardH);
 
-      const left = Math.min(Math.max(baseLeft + point.x, minLeft), Math.max(minLeft, width - keepX));
-      const top = Math.min(Math.max(baseTop + point.y, minTop), Math.max(minTop, height - cardH));
+      const left = Math.min(Math.max(baseLeft + point.x, minLeft), maxLeft);
+      const top = Math.min(Math.max(baseTop + point.y, minTop), maxTop);
       return { x: left - baseLeft, y: top - baseTop };
     },
     [width, height],
@@ -359,6 +371,15 @@ export default function LaunchAdOverlay({ ad, onClose }) {
     [settle],
   );
 
+  const onOverlayLayout = useCallback(
+    (event) => {
+      const { width: w, height: h } = event.nativeEvent.layout;
+      containerRef.current = { width: w, height: h };
+      settle();
+    },
+    [settle],
+  );
+
   // A rotation or a split-screen resize must not leave the card hanging off.
   useEffect(() => {
     settle();
@@ -372,7 +393,11 @@ export default function LaunchAdOverlay({ ad, onClose }) {
       // A tap belongs to the buttons; the card only claims a moving gesture.
       onStartShouldSetPanResponder: () => false,
       onStartShouldSetPanResponderCapture: () => false,
-      onMoveShouldSetPanResponder: (event, gesture) => movedPastThreshold(gesture),
+      onMoveShouldSetPanResponder: (event, gesture) => {
+        if (!movedPastThreshold(gesture)) return false;
+        pendingGrantRef.current = { x: gesture.dx, y: gesture.dy };
+        return true;
+      },
       /*
        * Capture phase: claim the drag before a child Pressable / native player
        * / WebView can consume the move. A tap without movement still reaches
@@ -450,7 +475,7 @@ export default function LaunchAdOverlay({ ad, onClose }) {
    * whole screen and Back is handled by the BackHandler effect above.
    */
   return (
-    <View style={styles.overlay}>
+    <View style={styles.overlay} onLayout={onOverlayLayout}>
       {/* Backdrop is a sibling BEHIND the card, not its parent: a parent
           Pressable would compete with the drag for the responder. */}
       <Pressable
@@ -599,7 +624,17 @@ export default function LaunchAdOverlay({ ad, onClose }) {
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    /*
+     * Written out on purpose: RN 0.88 removed `StyleSheet.absoluteFillObject`
+     * (spreading the missing property silently produced `{}`), which turned
+     * this overlay into an in-flow flex child under the app view - squeezing
+     * the navbar up and placing the ad at the bottom of the screen.
+     */
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 1000,

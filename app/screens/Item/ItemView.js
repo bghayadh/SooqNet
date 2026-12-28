@@ -840,7 +840,7 @@ const styles = StyleSheet.create({
     color: "gray",
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject, // Covers entire screen
+    ...StyleSheet.absoluteFill, // Covers entire screen
     backgroundColor: "rgba(0, 0, 0, 0.5)", // Semi-transparent black
     zIndex: 100, // Below `ItemFilter` but above other content
   },
