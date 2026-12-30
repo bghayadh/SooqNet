@@ -1,0 +1,30 @@
+name: Mirror SooqNet to Account B
+
+on:
+  schedule:
+    - cron: "11,26,41,56 * * * *"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Synchronize repository
+        env:
+          SOURCE_TOKEN: ${{ github.token }}
+          DESTINATION_TOKEN: ${{ secrets.DESTINATION_TOKEN }}
+
+        run: |
+          set -e
+
+          git clone --mirror \
+            "https://x-access-token:${SOURCE_TOKEN}@github.com/bghayadh/SooqNet.git" \
+            mirror.git
+
+          git -C mirror.git push --mirror \
+            "https://x-access-token:${DESTINATION_TOKEN}@github.com/almensaah/SooqNet.git"
